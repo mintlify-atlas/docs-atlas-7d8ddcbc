@@ -1,5 +1,5 @@
 ---
-title: "Save and Load Configuration Profiles"
+title: "Save, Load, and Manage Charger Configuration Profiles"
 sidebarTitle: "Config Profiles"
 description: "Save charger configurations as named profiles, reload them instantly, and switch between different test scenarios without manual re-entry."
 ---
@@ -41,7 +41,7 @@ Open the **Config panel** (click the ⚙ icon or the endpoint chip in the header
   <Step title="Enter a profile name">
     Click the **Profile name…** input in the Saved Profiles section and type a descriptive name. Good names include the environment and variant, for example:
 
-    ```
+    ```text
     Local Dev — OCPP 1.6
     Staging — Basic Auth
     Load Test — 2.0.1 Fleet
@@ -86,7 +86,7 @@ Click the **×** button on the right side of a profile row to delete it permanen
 
 The store persists only config and profiles, never runtime state:
 
-```
+```json
 localStorage["ocpp-emulator-storage"] = {
   chargers: [
     {

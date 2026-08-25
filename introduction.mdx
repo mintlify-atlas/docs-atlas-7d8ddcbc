@@ -1,10 +1,10 @@
 ---
-title: "OCPP WS Simulator: Visual Charge Point Emulator"
+title: "OCPP WS Simulator: Visual EV Charge Point Emulator"
 sidebarTitle: "Introduction"
-description: "Learn what OCPP WS Simulator is, how it fits in the ocpp-ws-io ecosystem, and when to use it for CSMS development and testing."
+description: "Learn what OCPP WS Simulator is, how it fits into the ocpp-ws-io ecosystem, and when to use it for EV CSMS development and testing."
 ---
 
-Building and testing an OCPP-compliant Charging Station Management System (CSMS) has historically required physical hardware — or fragile, hard-to-inspect testing scripts. **OCPP WS Simulator** eliminates that bottleneck by providing a modern, browser-based charge point emulator that connects to any CSMS over a standard WebSocket, speaks all three major OCPP protocol versions, and gives you a rich visual interface for inspecting every message in real time.
+Building and testing an OCPP-compliant Charging Station Management System (CSMS) has historically required physical hardware — or fragile, hard-to-inspect testing scripts. **OCPP WS Simulator** eliminates that bottleneck by providing a modern, browser-based charge point emulator that connects to any CSMS over a standard WebSocket, speaks all three major OCPP protocol versions, and gives you a rich visual interface for inspecting every message in real time. You can try the live hosted version at [ocpp.rohittiwari.me](https://ocpp.rohittiwari.me), or self-host it on your own infrastructure.
 
 <Warning>
   This project is currently under **active testing and development**. Features may be incomplete, APIs may be unstable, and breaking changes can occur without notice. It is **not recommended for production use** at this stage.
@@ -39,22 +39,22 @@ The simulator natively supports all three modern OCPP JSON (OCPP-J) protocol ver
 ## Key Features
 
 <CardGroup cols={3}>
-  <Card title="Real-Time Message Log" icon="list">
+  <Card title="Real-Time Message Log" icon="list" href="/guides/connecting">
     Every Tx, Rx, System, and Error event is captured in a live log panel. Filter by direction or action, expand payloads in a built-in JSON viewer, and inspect raw OCPP frames as they travel over the wire.
   </Card>
-  <Card title="Multi-Connector Transaction Control" icon="plug">
+  <Card title="Multi-Connector Transaction Control" icon="plug" href="/guides/charging-sessions">
     Each charger slot supports up to two connectors. Authorize RFID tags, start and stop transactions, simulate cable plug-in and lock events, and trigger remote start/stop commands — all from the UI.
   </Card>
-  <Card title="Meter Value Simulation" icon="gauge">
+  <Card title="Meter Value Simulation" icon="gauge" href="/guides/simulation-controls">
     Configure which measurands to stream (energy, power, voltage, current, SoC, temperature, frequency) and whether to use single-phase or three-phase readings. The simulator auto-increments meter values on a configurable sample interval during active transactions.
   </Card>
-  <Card title="Fleet Spawn" icon="server">
+  <Card title="Fleet Spawn" icon="server" href="/guides/multi-charger">
     Use the fleet spawn feature to create dozens of virtual charge points in one click, each with its own identity, connector state, and log stream. Ideal for load testing a CSMS under concurrent connections.
   </Card>
-  <Card title="Scenario Macros" icon="play">
+  <Card title="Scenario Macros" icon="play" href="/guides/scenario-macros">
     Define and run multi-step automation scripts — plug in, authorize, start transaction, send meter values, stop transaction, unplug — with configurable delays between each step. Scenarios run end-to-end and report pass/fail status in the log.
   </Card>
-  <Card title="Fault Injection" icon="triangle-exclamation">
+  <Card title="Fault Injection" icon="triangle-exclamation" href="/guides/fault-injection">
     Trigger hardware faults on any connector with a specific OCPP error code. The simulator immediately stops any active transaction, transitions the connector to `Faulted`, and sends the appropriate `StatusNotification` to your CSMS.
   </Card>
 </CardGroup>
@@ -65,7 +65,7 @@ The simulator is built entirely on standard, well-supported open-source technolo
 
 | Layer | Technology |
 |---|---|
-| Framework | [Next.js 16](https://nextjs.org) (App Router) |
+| Framework | [Next.js 16.1.6](https://nextjs.org) (App Router) |
 | Engine | [ocpp-ws-io](https://ocpp-ws-io.rohittiwari.me) |
 | Styling | Tailwind CSS v4 |
 | State | Zustand |

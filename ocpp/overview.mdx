@@ -1,7 +1,7 @@
 ---
-title: "OCPP Protocol Support in the Simulator"
+title: "OCPP Protocol Support Overview — OCPP WS Simulator"
 sidebarTitle: "Overview"
-description: "How OCPP WS Simulator implements OCPP 1.6J, 2.0.1, and 2.1 over WebSockets, including message framing, protocol negotiation, and supported feature profiles."
+description: "How OCPP WS Simulator implements OCPP 1.6J, 2.0.1, and 2.1 over WebSockets — subprotocol negotiation, message framing, reconnection, and feature profiles."
 ---
 
 OCPP WS Simulator is a fully browser-based charge point emulator that speaks OCPP over a real WebSocket connection — no server-side process required. It uses the `ocpp-ws-io` library's `BrowserOCPPClient` under the hood, which handles WebSocket subprotocol negotiation, message framing, call/response correlation, and automatic reconnection. The simulator supports three protocol versions simultaneously, letting you switch between them per charger slot without restarting the application.
@@ -24,13 +24,13 @@ OCPP WS Simulator is a fully browser-based charge point emulator that speaks OCP
 
 The simulator connects to a CSMS using the standard OCPP-J URL pattern:
 
-```
+```text
 <endpoint>/<chargePointId>
 ```
 
 For example:
 
-```
+```text
 ws://csms.example.com/CP-001
 ```
 
@@ -105,7 +105,7 @@ When the connection closes for any reason, all connector states are reset to the
 
 The full list is exposed as a read-only configuration key:
 
-```
+```text
 SupportedFeatureProfiles = Core,Reservation,SmartCharging,RemoteTrigger,LocalAuthListManagement
 ```
 

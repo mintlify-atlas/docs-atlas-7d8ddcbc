@@ -1,7 +1,7 @@
 ---
-title: "Self-Host the OCPP WS Simulator"
+title: "Self-Host the OCPP WS Simulator on Your Infrastructure"
 sidebarTitle: "Self-Hosting"
-description: "Deploy OCPP WS Simulator on your own infrastructure using Node.js. Configure environment variables, the optional auth gate, and production-ready settings."
+description: "Deploy OCPP WS Simulator on your own infrastructure using Node.js. Configure environment variables, the auth gate, and build for production."
 ---
 
 OCPP WS Simulator is a standard Next.js application that you can deploy on any infrastructure that runs Node.js. This guide covers cloning the repository, configuring environment variables, enabling or disabling the built-in authentication gate, and building a production-ready deployment.
@@ -114,7 +114,7 @@ Alternatively, you can remove both `ALLOW_AUTH` variables from `.env` entirely �
 
 ## Infrastructure Notes
 
-- The simulator is built on the **Next.js 16 App Router**. It requires a Node.js runtime — it cannot be deployed as a purely static site export.
+- The simulator is built on the **Next.js 16.1.6 App Router**. It requires a Node.js runtime — it cannot be deployed as a purely static site export.
 - All OCPP WebSocket connections are made from the **browser** (client side) using the `ocpp-ws-io` browser client. The Next.js server does not proxy or hold any WebSocket connections; it only serves the application shell.
 - Because connections originate from the user's browser, the CSMS endpoint must be reachable from the browser's network context — not just from the server. Keep this in mind when deploying behind firewalls or in containerized environments.
 

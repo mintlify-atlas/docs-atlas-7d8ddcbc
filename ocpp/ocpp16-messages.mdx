@@ -1,7 +1,7 @@
 ---
-title: "OCPP 1.6J Messages: CP→CSMS and CSMS→CP Reference"
+title: "OCPP 1.6J Messages: CP→CSMS and CSMS→CP Full Reference"
 sidebarTitle: "OCPP 1.6 Messages"
-description: "Complete reference for all OCPP 1.6J messages sent and handled by OCPP WS Simulator — BootNotification, StartTransaction, MeterValues, and all CSMS-initiated commands."
+description: "Complete reference for OCPP 1.6J messages in OCPP WS Simulator — BootNotification, StartTransaction, MeterValues, and all CSMS-initiated command handlers."
 ---
 
 When the simulator is configured for `ocpp1.6`, the `OCPPService` class registers a dedicated set of incoming handlers via `registerHandlers16()` and exposes outgoing call methods for every action defined in the Core, Reservation, SmartCharging, RemoteTrigger, and LocalAuthListManagement feature profiles. This page documents every message in both directions — what triggers it, what fields it carries, and (for incoming handlers) exactly what the simulator does in response.

@@ -62,7 +62,7 @@ Both variables must be set to the same value. Setting only one will create a mis
 
 ## Security Considerations
 
-- Add `.env` to your `.gitignore` — it already is by default in this project.
+- Add `.env` to your `.gitignore`. The default `.gitignore` covers `.env*.local` but not a plain `.env` file, so add it manually if you rely on that file name.
 - Never commit a `.env` file containing real credentials to version control.
 - Rotate `MASTER_PASSWORD` if it is ever exposed in logs, error messages, or a public repository.
 - For high-security environments, consider placing the simulator behind a reverse proxy with SSO rather than relying solely on the built-in auth gate.

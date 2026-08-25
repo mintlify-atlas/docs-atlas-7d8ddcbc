@@ -1,7 +1,7 @@
 ---
-title: "OCPP 2.0.1 and 2.1 Messages Reference"
+title: "OCPP 2.0.1 and 2.1 Messages: Complete Reference Guide"
 sidebarTitle: "OCPP 2.0.1 Messages"
-description: "Complete reference for OCPP 2.0.1 and 2.1 messages in OCPP WS Simulator — BootNotification, TransactionEvent, GetVariables, SetVariables, and all CSMS commands."
+description: "Complete reference for OCPP 2.0.1 and 2.1 in OCPP WS Simulator — TransactionEvent, GetVariables, SetVariables, and all CSMS-initiated command handlers."
 ---
 
 When the simulator is set to `ocpp2.0.1` or `ocpp2.1`, both versions share the same `registerHandlers201()` handler set and the same outgoing methods. The key architectural difference from OCPP 1.6 is the shift from a connector-centric model to an **EVSE-centric** model: each charging session is tracked on an EVSE object with its own status, and transactions are reported through the unified `TransactionEvent` message rather than separate `StartTransaction` and `StopTransaction` calls.
@@ -119,7 +119,7 @@ Queries the `runtime.deviceModel` array for each requested component+variable pa
 For each entry:
 - Returns `attributeStatus: "Rejected"` if the variable's `mutability` is `"ReadOnly"`.
 - Otherwise calls `setDeviceVariable` to update the value and returns `attributeStatus: "Accepted"`.
-- **Reactivity engine:** If the variable name is `"HeartbeatInterval"` (on any component, or specifically `OCPPCommCtrlr`), the heartbeat timer is restarted immediately with the new interval in seconds.
+- **Reactivity engine:** The heartbeat timer is restarted immediately when any of these component/variable combinations is set: `variable="HeartbeatInterval"` (any component), `component="OCPPCommCtrlr"` + `variable="HeartbeatInterval"`, or `component="HeartbeatInterval"` + `variable="Interval"`.
 </Accordion>
 
 <Accordion title="TriggerMessage">

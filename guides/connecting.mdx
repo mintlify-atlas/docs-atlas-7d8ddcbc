@@ -1,7 +1,7 @@
 ---
-title: "Connect the Simulator to a CSMS"
+title: "Connecting the OCPP WS Simulator to a CSMS WebSocket"
 sidebarTitle: "Connecting"
-description: "Configure CSMS WebSocket URL, Charge Point ID, OCPP version, security profile, and connector count in the OCPP WS Simulator."
+description: "Set up the WebSocket URL, Charge Point ID, OCPP version, security profile, and connector count before connecting to a CSMS in OCPP WS Simulator."
 ---
 
 Every simulated charge point needs a CSMS to talk to. Before you click **Connect**, spend a moment in the **Config panel** to set the endpoint URL, pick an OCPP version, and optionally enable Basic Auth. Getting these details right means the first `BootNotification` succeeds and you land straight in a working session.
@@ -51,7 +51,7 @@ Select one of the three supported sub-protocols from the **OCPP Version** dropdo
 ## Security Profile
 
 <Note>
-  The browser-based simulator supports **Profile 0** (plain WebSocket) and **Profile 1** (HTTP Basic Auth). Profiles 2 and 3 require mutual TLS and are not available in a browser context.
+  The browser-based simulator supports **Profile 0** (plain WebSocket) and **Profile 1** (HTTP Basic Auth) only.
 </Note>
 
 ### Profile 0 — No Security
@@ -62,7 +62,7 @@ The default. The simulator connects with a plain `ws://` or `wss://` WebSocket. 
 
 When you select **1 — Basic Auth (password in URL)**, a **Basic Auth Password** input appears. The password is embedded in the WebSocket URL in the standard `wss://:<password>@host/path` form before the connection is established.
 
-```
+```text
 wss://:mysecretpassword@csms.example.com/CP-001
 ```
 

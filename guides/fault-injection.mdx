@@ -1,7 +1,7 @@
 ---
-title: "Inject Hardware Faults for CSMS Testing"
+title: "Inject Hardware Faults and Error Codes for CSMS Testing"
 sidebarTitle: "Fault Injection"
-description: "Simulate hardware faults — ground failures, overvoltage, meter failures — and use per-connector fault controls to test how your CSMS handles error states."
+description: "Simulate hardware faults — ground failures, overvoltage, meter failures — and use per-connector controls to test how your CSMS handles error states."
 ---
 
 Fault injection lets you instantly put one or all connectors into a `Faulted` state with a specific OCPP error code, so you can verify that your CSMS raises the correct alerts, blocks new transactions, and recovers cleanly when the hardware comes back online. The emulator provides bulk fault buttons for quick end-to-end tests and fine-grained per-connector controls when you need to isolate a single port.
@@ -77,7 +77,7 @@ For surgical control over a single connector, use the **Testing & Diagnostics** 
     `InternalError` · `ConnectorLockFailure` · `EVCommunicationError` · `GroundFailure` · `HighTemperature` · `LocalListConflict` · `OtherError` · `OverCurrentFailure` · `PowerMeterFailure` · `PowerSwitchFailure` · `ReaderFailure` · `ResetFailure` · `UnderVoltage` · `OverVoltage` · `WeakSignal`
   </Step>
   <Step title="Trip the fault">
-    Click **Trip Fault**. Only the connector whose panel you are viewing is affected — other connectors are untouched.
+    Click **Trip Fault**. This calls `sendStatusNotification(connectorId, "Faulted", errorCode)` directly — only the connector whose panel you are viewing is affected. Unlike the bulk fault buttons, this path does **not** stop an active transaction first; use it when you want to send a Faulted status without interrupting the session.
   </Step>
 </Steps>
 
@@ -126,7 +126,9 @@ If you need every outgoing `StatusNotification` to carry a non-standard error st
 When `vendorErrorCode` is set to a non-empty string, the `sendStatusNotification` method replaces the standard `errorCode` field value with the vendor string:
 
 ```typescript
-errorCode: vendorConfig.vendorErrorCode || errorCode
+const vendorError = store.getSlot(chargerId)?.config.vendorConfig?.vendorErrorCode;
+// ...
+errorCode: vendorError || errorCode,
 ```
 
 This applies to **all** StatusNotification messages from that charger — fault notifications, normal status transitions, and status overrides — for as long as the vendor error code is non-empty.

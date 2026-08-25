@@ -4,7 +4,7 @@ sidebarTitle: "Home"
 description: "A browser-based OCPP 1.6, 2.0.1, and 2.1 charge point simulator for testing and debugging your EV charging station management system."
 ---
 
-OCPP WS Simulator is an open-source, browser-based visual emulator that lets you simulate one or more EV charge points against any CSMS (Central System Management System). Built on the [`ocpp-ws-io`](https://ocpp-ws-io.rohittiwari.me) engine, it gives you real-time message tracing, transaction controls, fleet testing, and scenario automation — all without a physical charger.
+OCPP WS Simulator is an open-source, browser-based visual emulator that lets you simulate one or more EV charge points against any CSMS (Central System Management System). Built on the [`ocpp-ws-io`](https://ocpp-ws-io.rohittiwari.me) engine, it gives you real-time message tracing, transaction controls, fleet testing, and scenario automation — all without a physical charger. Try it instantly at [ocpp.rohittiwari.me](https://ocpp.rohittiwari.me).
 
 <CardGroup cols={2}>
   <Card title="Quickstart" icon="rocket" href="/quickstart">
@@ -28,7 +28,7 @@ OCPP WS Simulator is an open-source, browser-based visual emulator that lets you
   <Card title="OCPP 1.6 Messages" icon="message" href="/ocpp/ocpp16-messages">
     Full reference for all OCPP 1.6J messages handled and sent by the simulator.
   </Card>
-  <Card title="OCPP 2.0.1 Messages" icon="message-dots" href="/ocpp/ocpp201-messages">
+  <Card title="OCPP 2.0.1 Messages" icon="comments" href="/ocpp/ocpp201-messages">
     Full reference for all OCPP 2.0.1 and 2.1 messages handled and sent by the simulator.
   </Card>
 </CardGroup>
@@ -38,22 +38,22 @@ OCPP WS Simulator is an open-source, browser-based visual emulator that lets you
 Building a compliant CSMS requires realistic charge point behavior. OCPP WS Simulator gives you:
 
 <CardGroup cols={3}>
-  <Card title="Instant Feedback" icon="eye">
+  <Card title="Instant Feedback" icon="eye" href="/guides/connecting">
     A modern web UI with real-time TX/RX/System/Error log and built-in JSON viewer — no log scraping.
   </Card>
-  <Card title="Full Protocol Coverage" icon="shield-check">
+  <Card title="Full Protocol Coverage" icon="shield-halved" href="/ocpp/overview">
     OCPP 1.6J, 2.0.1, and 2.1 support. Switch protocol versions without restarting.
   </Card>
-  <Card title="Realistic Meter Data" icon="gauge">
+  <Card title="Realistic Meter Data" icon="gauge" href="/guides/charging-sessions">
     Configurable measurands: energy, power, SoC, voltage, current, temperature, and frequency.
   </Card>
-  <Card title="Fleet Load Testing" icon="chart-bar">
+  <Card title="Fleet Load Testing" icon="chart-bar" href="/guides/multi-charger">
     Spawn up to 50 chargers at once with staggered auto-connect and coordinated scenario runs.
   </Card>
-  <Card title="Fault Injection" icon="triangle-exclamation">
+  <Card title="Fault Injection" icon="triangle-exclamation" href="/guides/fault-injection">
     Trigger hardware error codes (GroundFailure, OverVoltage, etc.) to test CSMS fault handling.
   </Card>
-  <Card title="Vendor Extensions" icon="puzzle-piece">
+  <Card title="Vendor Extensions" icon="puzzle-piece" href="/guides/message-composer">
     DataTransfer, customData payloads, and vendor error codes for proprietary CSMS integrations.
   </Card>
 </CardGroup>

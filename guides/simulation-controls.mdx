@@ -1,7 +1,7 @@
 ---
-title: "Simulation Controls: Meter Values, Firmware, and Diagnostics"
+title: "Simulation Controls: Firmware, Measurands, and Diagnostics"
 sidebarTitle: "Simulation Controls"
-description: "Configure auto-charging behavior, measurands, diagnostics upload simulation, firmware status, and response latency in OCPP WS Simulator."
+description: "Configure auto-charging behavior, measurands, diagnostics upload simulation, firmware status, and response latency in the OCPP WS Simulator."
 ---
 
 The **Simulate** tab in the Config panel is the operational heart of the emulator. From a single pane you can tune auto-charge behavior, pick which measurands ride in every MeterValues message, rehearse diagnostics uploads, push firmware status updates, and slow down every OCPP response to stress-test your CSMS's timeout logic — all without touching a line of code.
@@ -41,20 +41,18 @@ Every MeterValues message is assembled from the subset of measurands you enable 
 
 <Steps>
   <Step title="Enable individual measurands">
-    In **Config → Simulate → MeterValues Measurands**, check any combination of:
+    In **Config → Simulate → MeterValues Measurands**, check any combination of the eight controls:
 
-    | Checkbox | OCPP measurand string |
-    |---|---|
-    | Energy | `Energy.Active.Import.Register` |
-    | Power | `Power.Active.Import` |
-    | SoC | `SoC` |
-    | Voltage | `Voltage` |
-    | Current | `Current.Import` |
-    | Temperature | `Temperature` |
-    | Frequency | `Frequency` |
-  </Step>
-  <Step title="Enable three-phase reporting (optional)">
-    Check **3-Phase** to send Voltage and Current readings once per phase (`L1`, `L2`, `L3`) instead of a single aggregate value. This also updates the `ConnectorPhaseRotation` station config key.
+    | Checkbox | OCPP measurand string | Notes |
+    |---|---|---|
+    | Energy | `Energy.Active.Import.Register` | — |
+    | Power | `Power.Active.Import` | — |
+    | SoC | `SoC` | — |
+    | Voltage | `Voltage` | — |
+    | Current | `Current.Import` | — |
+    | Temperature | `Temperature` | — |
+    | Frequency | `Frequency` | — |
+    | 3-Phase | *(phase routing toggle)* | Not a measurand itself — routes Voltage and Current across all three phases (`L1`, `L2`, `L3`) instead of a single aggregate value; also updates `ConnectorPhaseRotation` |
   </Step>
 </Steps>
 
@@ -100,7 +98,7 @@ Manually push any `FirmwareStatusNotification` to the CSMS, or let the emulator 
 
 <Steps>
   <Step title="Set the current firmware status">
-    In **Config → Simulate → Firmware**, open the dropdown and select one of:
+    In **Config → Simulate → Firmware**, open the dropdown and select one of (default: `Downloaded`):
 
     `NotDownloaded` · `Downloading` · `Downloaded` · `Installing` · `Installed` · `SignatureError` · `ChecksumError` · `DownloadFailed` · `InstallationFailed`
   </Step>
@@ -116,7 +114,16 @@ Manually push any `FirmwareStatusNotification` to the CSMS, or let the emulator 
 </Steps>
 
 <Note>
-  When the CSMS sends `UpdateFirmware` (or `SignedUpdateFirmware`), the emulator automatically steps through the lifecycle: `Downloading` → `Downloaded` → `Installing` → `Installed`, spaced 2–3 seconds apart. You do not need to click Send FirmwareStatus for that flow.
+  When the CSMS sends `UpdateFirmware`, the emulator automatically steps through the full lifecycle using absolute timeouts from the moment the command is received:
+
+  | Status | Absolute delay |
+  |---|---|
+  | `Downloading` | 1 000 ms |
+  | `Downloaded` | 3 000 ms |
+  | `Installing` | 5 000 ms |
+  | `Installed` | 7 000 ms |
+
+  You do not need to click **Send FirmwareStatus** for that flow.
 </Note>
 
 ---

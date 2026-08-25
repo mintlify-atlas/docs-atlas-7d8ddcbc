@@ -1,5 +1,5 @@
 ---
-title: "OCPP Station Configuration Keys Reference"
+title: "OCPP WS Simulator Station Configuration Keys Reference"
 sidebarTitle: "Station Configuration"
 description: "Reference for all OCPP 1.6 station config keys and OCPP 2.x device model variables supported by OCPP WS Simulator — editable values and read-only defaults."
 ---
@@ -67,7 +67,7 @@ These keys are the values returned by `GetConfiguration` and written by `ChangeC
 |---|---|---|---|
 | `GetConfigurationMaxKeys` | `20` | ❌ Read-only | Maximum number of keys that can be requested in a single `GetConfiguration` call. |
 | `NumberOfConnectors` | `1` | ❌ Read-only | Number of connectors on this charge point. **Derived automatically** from the `numberOfConnectors` config setting (1 or 2). |
-| `ConnectorPhaseRotation` | `Unknown` | ❌ Read-only | Phase rotation string per connector. **Derived automatically** from the number of connectors and the three-phase measurands setting. |
+| `ConnectorPhaseRotation` | `1.NotApplicable` | ❌ Read-only | Phase rotation string per connector. **Derived automatically** from the number of connectors and the three-phase measurands setting. |
 | `SupportedFeatureProfiles` | `Core,Reservation,SmartCharging,RemoteTrigger,LocalAuthListManagement` | ❌ Read-only | Comma-separated list of supported OCPP 1.6 feature profiles. |
 | `StopTransactionOnEVSideDisconnect` | `true` | ❌ Read-only | Whether to automatically stop the transaction when the EV disconnects. |
 | `StopTransactionOnInvalidId` | `true` | ❌ Read-only | Whether to stop a transaction when the idTag becomes invalid mid-session. |
@@ -138,6 +138,15 @@ Controls how frequently meter values are sampled and reported.
 | Variable | Default Value | Mutability | Description |
 |---|---|---|---|
 | `BasicAuthPassword` | `""` | ReadWrite | Password used for HTTP Basic Auth when `SecurityProfile` is `1`. Corresponds to `basicAuthPassword` in the connection config. |
+
+### Miscellaneous Components
+
+Two additional legacy-mapped components exist in the device model for compatibility:
+
+| Component | Variable | Default Value | Mutability | Description |
+|---|---|---|---|---|
+| `ClockAlignedDataInterval` | `Interval` | `0` | ReadWrite | Legacy-mapped clock-aligned data interval. Mirrors the OCPP 1.6 `ClockAlignedDataInterval` key. `0` means disabled. |
+| `AllowedChargingRateUnit` | `Actual` | `W` | ReadOnly | The charging rate unit reported by the station. Fixed to `W` (Watts) in the current simulation. |
 
 ---
 
