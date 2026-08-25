@@ -1,0 +1,229 @@
+---
+title: "Simulate EV Charging Sessions"
+sidebarTitle: "Charging Sessions"
+description: "Start, monitor, and stop OCPP transactions on any connector — with authorization, meter values, cable simulation, and stop reasons."
+---
+
+The Connector Panel is the heart of the OCPP WS Simulator. Each connector gets its own panel that mirrors the physical lifecycle of an EV charging session: the cable plugs in, the driver taps their RFID card, energy flows, and eventually the session ends. Everything that happens in that panel translates directly into OCPP messages your CSMS will receive.
+
+---
+
+## Connector Panel Overview
+
+After connecting to a CSMS, one or two Connector Panels appear in the main view (depending on your **Number of Connectors** setting). Each panel is split into two panes:
+
+- **Left pane** — live energy meter display, manual meter controls, session cost, and display messages.
+- **Right pane** — authorization & cable controls, transaction start/stop, stop reason, charging profiles, and reservation display.
+
+A color-coded status badge in the panel header shows the connector's current OCPP status at a glance.
+
+---
+
+## Connector Statuses
+
+| Status | Description |
+|--------|-------------|
+| `Available` | Connector is idle and ready to accept a session. |
+| `Preparing` | Cable is plugged in; waiting for authorization or `StartTransaction`. |
+| `Charging` | Transaction active; energy is flowing. |
+| `SuspendedEV` | EV has paused charging (EV-side pause). |
+| `SuspendedEVSE` | EVSE has paused charging (charger-side pause). |
+| `Finishing` | Transaction ending; charger is wrapping up. |
+| `Reserved` | Connector is reserved via a `ReserveNow` command. |
+| `Unavailable` | Connector taken offline (e.g. maintenance mode). |
+| `Faulted` | Hardware fault detected; see fault injection in the Simulate tab. |
+
+---
+
+## Authorization
+
+Every session starts by presenting an RFID token. The **Default RFID Tag** from the Config panel pre-fills the `idTag` field in each connector panel, but you can type any token directly.
+
+<Steps>
+  <Step title="Set the RFID Tag">
+    In the **Authorization & Cable** section of the right pane, find the RFID Token input. Edit the token if you want to test a different ID. The field defaults to the value set in Config → **Default RFID Tag** (factory default: `DEADBEEF`).
+  </Step>
+  <Step title="Click Auth">
+    Press the **Auth** button to send an `Authorize` request to the CSMS with the current `idTag`.
+  </Step>
+  <Step title="Read the result">
+    The button changes color immediately:
+    - **Green / ✓ OK** — CSMS responded `idTagInfo.status: "Accepted"`.
+    - **Red / ✗ Fail** — CSMS rejected the token.
+    The result clears after 4 seconds.
+  </Step>
+</Steps>
+
+<Note>
+  You don't have to run Auth manually before starting a transaction. **Start Tx** calls `Authorize` automatically as the first step of the OCPP 1.6 flow. The standalone **Auth** button is useful for testing pre-authorization scenarios or validating specific tokens without starting a session.
+</Note>
+
+---
+
+## Cable Simulation
+
+The cable state buttons let you simulate the physical plug lifecycle without starting a transaction. This is especially useful for testing `StatusNotification` handling in your CSMS.
+
+| Button | Action | OCPP message sent |
+|--------|--------|-------------------|
+| **Plug In** | Sets connector to `Preparing` and marks cable as plugged | `StatusNotification { status: "Preparing" }` |
+| **Unplug** | Sets connector back to `Available` | `StatusNotification { status: "Available" }` |
+| **Lock** / **Unlock** | Toggles the cable lock flag | None (local state only) |
+
+<Warning>
+  **Unplug** is disabled when the cable is locked or a transaction is in progress. Unlock the cable or stop the transaction first.
+</Warning>
+
+---
+
+## Starting a Transaction
+
+<Tabs>
+  <Tab title="OCPP 1.6">
+    <Steps>
+      <Step title="Plug In (optional but realistic)">
+        Click **Plug In** to send `StatusNotification { status: "Preparing" }`. This mimics the cable being inserted before the driver taps their card.
+      </Step>
+      <Step title="Click Start Tx">
+        Click the **Start Tx** button in the **Transaction Control** section of the right pane.
+      </Step>
+      <Step title="Authorize → StartTransaction">
+        The simulator first calls `Authorize { idTag }`. If the CSMS returns `Accepted`, it immediately sends `StartTransaction { connectorId, idTag, meterStart, timestamp }`.
+      </Step>
+      <Step title="Transaction begins">
+        On a successful `StartTransactionConf` with `idTagInfo.status: "Accepted"`:
+        - The connector status moves to `Charging`.
+        - A `StatusNotification { status: "Charging" }` is sent.
+        - The meter timer starts, incrementing `currentMeterValue` and sending `MeterValues` at the interval defined by the `MeterValueSampleInterval` station config key (default: `60` seconds).
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="OCPP 2.0.1 / 2.1">
+    <Steps>
+      <Step title="Plug In (optional)">
+        Same as 1.6 — click **Plug In** to send `StatusNotification { connectorStatus: "Occupied" }`.
+      </Step>
+      <Step title="Click Start Tx">
+        Click **Start Tx**. The simulator sets the connector to `inTransaction: true` and assigns a transaction ID.
+      </Step>
+      <Step title="TransactionEvent{Started} sent">
+        Instead of `StartTransaction`, the simulator sends:
+        ```json
+        {
+          "eventType": "Started",
+          "triggerReason": "Authorized",
+          "transactionInfo": { "transactionId": "...", "chargingState": "Charging" },
+          "evse": { "id": 1, "connectorId": 1 },
+          "idToken": { "idToken": "DEADBEEF", "type": "ISO14443" }
+        }
+        ```
+      </Step>
+      <Step title="Charging state">
+        A `StatusNotification { connectorStatus: "Occupied" }` is sent. The meter timer runs on the same `MeterValueSampleInterval` schedule.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+---
+
+## Meter Values During a Session
+
+The left pane of the connector panel is dedicated to the live energy meter.
+
+<CardGroup cols={2}>
+  <Card title="Live Wh Readout" icon="gauge">
+    The large number display shows `currentMeterValue` in Wh. It's editable directly — click the number and type a new value to jump the meter instantly.
+  </Card>
+  <Card title="Add Wh" icon="plus">
+    During a transaction, the **Add +** row shows a step input (default `10 Wh`) and an **Add Wh** button. Each click increments the meter by the step amount without sending anything to the CSMS.
+  </Card>
+  <Card title="Set →" icon="arrow-right">
+    The **Set →** row lets you type an exact Wh value and press **Set** (or Enter) to jump the meter to that number immediately. Useful for simulating a session that started mid-way.
+  </Card>
+  <Card title="Push" icon="send">
+    The **Push** button (top-right of the energy section, visible during a transaction) sends a `MeterValues` message to the CSMS immediately with the current reading. Automatic pushes still happen on the configured interval.
+  </Card>
+</CardGroup>
+
+### Automatic Meter Pushes
+
+While a transaction is active, the simulator automatically sends `MeterValues` messages at the interval set by the `MeterValueSampleInterval` station config key (default: `60` seconds). The measurands included in each push — `Energy`, `Power`, `Voltage`, `Current`, `SoC`, `Temperature`, `Frequency`, and phase mode — are configured under Config → **Simulate → MeterValues Measurands**.
+
+---
+
+## Stopping a Transaction
+
+<Tabs>
+  <Tab title="OCPP 1.6">
+    <Steps>
+      <Step title="Select a stop reason">
+        During a transaction, a **Transaction Stop Reason** dropdown appears. Choose the appropriate reason:
+
+        | Reason | Typical use |
+        |--------|-------------|
+        | `Local` | Driver tapped RFID to stop |
+        | `Remote` | CSMS sent `RemoteStopTransaction` |
+        | `EmergencyStop` | Emergency stop button pressed |
+        | `EVDisconnected` | Cable unplugged mid-session |
+        | `HardReset` | Charger rebooted |
+        | `SoftReset` | Soft reset applied |
+        | `PowerLoss` | Power outage |
+        | `Reboot` | Device reboot |
+        | `UnlockCommand` | `UnlockConnector` received |
+        | `DeAuthorized` | Token deauthorized |
+        | `Other` | Catch-all |
+      </Step>
+      <Step title="Click Stop Tx">
+        The simulator sends `StatusNotification { status: "Finishing" }`, then `StopTransaction { transactionId, meterStop, idTag, reason, timestamp }`.
+      </Step>
+      <Step title="Session ends">
+        On `StopTransactionConf`, the connector returns to `Available` and a final `StatusNotification { status: "Available" }` is sent.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="OCPP 2.0.1 / 2.1">
+    Same UI — select the stop reason and click **Stop Tx**. The simulator sends:
+    ```json
+    {
+      "eventType": "Ended",
+      "triggerReason": "Local",
+      "transactionInfo": { "transactionId": "...", "chargingState": "SuspendedEVSE" },
+      "meterValue": [{ "sampledValue": [{ "value": 4750, "measurand": "Energy.Active.Import.Register" }] }]
+    }
+    ```
+    The EVSE status returns to `Available` and a `StatusNotification { connectorStatus: "Available" }` is sent.
+  </Tab>
+</Tabs>
+
+---
+
+## Auto Charge
+
+The **Auto Charge** button runs an automated charge sequence without any manual steps.
+
+1. Starts a transaction on the connector using the current RFID tag.
+2. Periodically increments the meter by the **Meter Increment / tick** value (configured in Config → **Simulate → Auto Charging**).
+3. Automatically stops when the meter reaches the **Target kWh** setting *or* the **Duration (s)** elapses — whichever comes first.
+4. A final `System / AutoCharge` log entry reports the total energy delivered and elapsed time.
+
+When a session is running, the button label changes to **Auto: ON** and pulses. Clicking it again calls `stopAutoCharge`, which stops the timer and sends `StopTransaction`.
+
+---
+
+## Live Cost Display (OCPP 2.x)
+
+When the CSMS sends a `CostUpdated` message during a session, the simulator stores `totalCost` and displays it in the bottom of the left pane:
+
+```
+Latest Session Cost    4.23 USD
+Session cost updated
+```
+
+The display persists for the life of the session and clears when the next session starts.
+
+---
+
+## Display Messages (OCPP 2.x)
+
+When the CSMS sends a `DisplayMessage` request, the content appears as a notification card in the left pane, stacked below the meter readout. Each card shows the message priority and text. Click the **×** on a card to dismiss it (sends `ClearDisplayMessage` back to the CSMS).

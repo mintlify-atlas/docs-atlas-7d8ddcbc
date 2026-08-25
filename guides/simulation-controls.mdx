@@ -1,0 +1,145 @@
+---
+title: "Simulation Controls: Meter Values, Firmware, and Diagnostics"
+sidebarTitle: "Simulation Controls"
+description: "Configure auto-charging behavior, measurands, diagnostics upload simulation, firmware status, and response latency in OCPP WS Simulator."
+---
+
+The **Simulate** tab in the Config panel is the operational heart of the emulator. From a single pane you can tune auto-charge behavior, pick which measurands ride in every MeterValues message, rehearse diagnostics uploads, push firmware status updates, and slow down every OCPP response to stress-test your CSMS's timeout logic — all without touching a line of code.
+
+## Auto Charging
+
+The auto-charge state machine mimics a real EV plugging in, authorizing, charging to a target energy level, and then stopping the transaction automatically.
+
+<Steps>
+  <Step title="Configure the parameters">
+    Open **Config → Simulate → Auto Charging** and set the three controls:
+
+    | Field | Default | Description |
+    |---|---|---|
+    | Target kWh | `30` | The kWh threshold at which the state machine stops the transaction |
+    | Duration (s) | `120` | Maximum session wall-clock seconds before auto-stop fires regardless of energy |
+    | Meter Increment / tick (Wh) | `250` | Wh added to the meter counter on every auto-charge tick |
+  </Step>
+  <Step title="Start the sequence">
+    Click the **Auto Charge** button on the connector panel. The service calls `startAutoCharge(connectorId)`, which:
+    1. Calls `startTransaction` (authorizes with the configured RFID tag, sends `StartTransaction`)
+    2. Starts an interval timer that adds the configured increment to `currentMeterValue` on each tick
+    3. Fires `sendMeterValues` on each tick
+    4. When `currentMeterValue ≥ targetKWh × 1000` **or** elapsed seconds ≥ Duration, sends the last meter value and calls `stopTransaction`
+  </Step>
+</Steps>
+
+<Tip>
+  Pair a short Duration (e.g. `10`s) with a small Meter Increment (e.g. `100`Wh) to run a complete charge cycle in seconds during automated testing.
+</Tip>
+
+---
+
+## MeterValues Measurands
+
+Every MeterValues message is assembled from the subset of measurands you enable here. Toggling a checkbox updates the `MeterValuesSampledData` station config key automatically so the CSMS always sees a consistent configuration.
+
+<Steps>
+  <Step title="Enable individual measurands">
+    In **Config → Simulate → MeterValues Measurands**, check any combination of:
+
+    | Checkbox | OCPP measurand string |
+    |---|---|
+    | Energy | `Energy.Active.Import.Register` |
+    | Power | `Power.Active.Import` |
+    | SoC | `SoC` |
+    | Voltage | `Voltage` |
+    | Current | `Current.Import` |
+    | Temperature | `Temperature` |
+    | Frequency | `Frequency` |
+  </Step>
+  <Step title="Enable three-phase reporting (optional)">
+    Check **3-Phase** to send Voltage and Current readings once per phase (`L1`, `L2`, `L3`) instead of a single aggregate value. This also updates the `ConnectorPhaseRotation` station config key.
+  </Step>
+</Steps>
+
+<Note>
+  The `MeterValuesSampledData` key is read-only in the Station Config tab — it is always recomputed from the measurand checkboxes. To change it, update the checkboxes here.
+</Note>
+
+---
+
+## Diagnostics Upload
+
+Use this section to configure what the emulator returns when the CSMS sends a `GetDiagnostics` or `GetLog` command, and to manually trigger the upload sequence at any time.
+
+<Steps>
+  <Step title="Configure upload parameters">
+    | Field | Default | Description |
+    |---|---|---|
+    | File Name | `diagnostics.csv` | Filename returned in the `GetDiagnostics` / `GetLog` response |
+    | Duration (s) | `30` | Simulated upload time in seconds |
+    | Final Status | `Uploaded` | Status sent at the end — choose `Uploaded` or `UploadFailed` |
+  </Step>
+  <Step title="Trigger manually">
+    Click **Trigger Upload** to start the upload sequence immediately:
+    1. `DiagnosticsStatusNotification { status: "Uploading" }` is sent to the CSMS
+    2. A countdown timer appears in the panel, ticking down every second
+    3. When the timer reaches zero, `DiagnosticsStatusNotification { status: "<FinalStatus>" }` is sent
+  </Step>
+</Steps>
+
+<Info>
+  When the CSMS sends `GetDiagnostics` or `GetLog`, the same upload sequence starts automatically. The response includes the configured **File Name**.
+</Info>
+
+<Warning>
+  The **Trigger Upload** button is disabled while the emulator is not connected. Establish a WebSocket connection first.
+</Warning>
+
+---
+
+## Firmware Status
+
+Manually push any `FirmwareStatusNotification` to the CSMS, or let the emulator run through the full update lifecycle automatically when `UpdateFirmware` is received.
+
+<Steps>
+  <Step title="Set the current firmware status">
+    In **Config → Simulate → Firmware**, open the dropdown and select one of:
+
+    `NotDownloaded` · `Downloading` · `Downloaded` · `Installing` · `Installed` · `SignatureError` · `ChecksumError` · `DownloadFailed` · `InstallationFailed`
+  </Step>
+  <Step title="Push to CSMS">
+    Click **Send FirmwareStatus**. The emulator sends:
+
+    ```json
+    { "status": "<selected status>" }
+    ```
+
+    as a `FirmwareStatusNotification` call immediately.
+  </Step>
+</Steps>
+
+<Note>
+  When the CSMS sends `UpdateFirmware` (or `SignedUpdateFirmware`), the emulator automatically steps through the lifecycle: `Downloading` → `Downloaded` → `Installing` → `Installed`, spaced 2–3 seconds apart. You do not need to click Send FirmwareStatus for that flow.
+</Note>
+
+---
+
+## Response Latency
+
+The Response Latency slider injects an artificial pause into every outgoing OCPP handler response. This is the fastest way to test how your CSMS handles slow charge points.
+
+<Steps>
+  <Step title="Set the delay">
+    Drag the slider in **Config → Simulate → Response Latency**:
+    - Range: **0 ms** to **30,000 ms** (30 s)
+    - Step size: **500 ms**
+    - The current value is shown as `Xms` (below 1 000 ms) or `X.Xs` (1 000 ms and above)
+  </Step>
+  <Step title="Run your CSMS test">
+    With a non-zero delay set, every call the CSMS makes to this emulator — `Reset`, `RemoteStartTransaction`, `ChangeConfiguration`, etc. — is held for the configured duration before the response is returned. The CSMS timeout and retry behavior becomes observable in its own logs.
+  </Step>
+  <Step title="Reset">
+    Drag the slider back to `0ms` to return to instant responses.
+  </Step>
+</Steps>
+
+<Warning>
+  Response latency applies to **all** CSMS-initiated calls while it is set. Leave it at 0 for normal testing; only raise it when intentionally stress-testing timeout paths.
+</Warning>

@@ -1,0 +1,151 @@
+---
+title: "Send Custom OCPP Messages with the Message Composer"
+sidebarTitle: "Message Composer"
+description: "Use the OCPP WS Simulator message composer to send any CP-to-CSMS call with a custom JSON payload, and inject raw WebSocket strings for edge-case testing."
+---
+
+The **Message Composer** lets you hand-craft and fire any charge-point-to-CSMS OCPP call with an arbitrary JSON payload — no scripting required. A companion **Raw Payload Injection** section lets you bypass the OCPP layer entirely and write raw bytes onto the WebSocket, making it easy to reproduce parser bugs, test malformed frames, or explore vendor extensions that the standard action list does not cover.
+
+## Message Composer
+
+The composer lives in the **Send** tab of the Config panel (`Config → Send`).
+
+### Selecting an action
+
+The **Action** dropdown contains every CP→CSMS action the emulator knows about:
+
+```
+Authorize
+BootNotification
+DataTransfer
+DiagnosticsStatusNotification
+FirmwareStatusNotification
+Heartbeat
+MeterValues
+StartTransaction
+StatusNotification
+StopTransaction
+SecurityEventNotification
+LogStatusNotification
+SignCertificate
+```
+
+Select the action you want to send. The payload textarea is pre-populated with `{}` as a starting point.
+
+### Writing the payload
+
+Type a valid JSON object into the **Payload (JSON)** textarea. If the JSON is malformed, an inline error message appears below the field before anything is sent.
+
+<Tabs>
+  <Tab title="Heartbeat">
+    A Heartbeat carries an empty payload:
+
+    ```json
+    {}
+    ```
+  </Tab>
+  <Tab title="StatusNotification">
+    Override a connector's reported status manually:
+
+    ```json
+    {
+      "connectorId": 1,
+      "errorCode": "NoError",
+      "status": "Available",
+      "timestamp": "2024-01-01T00:00:00Z"
+    }
+    ```
+  </Tab>
+  <Tab title="Authorize">
+    Send an authorization request for a specific RFID tag:
+
+    ```json
+    {
+      "idTag": "DEADBEEF"
+    }
+    ```
+  </Tab>
+  <Tab title="MeterValues">
+    Push a manual meter reading mid-session:
+
+    ```json
+    {
+      "connectorId": 1,
+      "transactionId": 42,
+      "meterValue": [
+        {
+          "timestamp": "2024-06-01T12:00:00Z",
+          "sampledValue": [
+            {
+              "measurand": "Energy.Active.Import.Register",
+              "value": "5500",
+              "unit": "Wh"
+            }
+          ]
+        }
+      ]
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### Sending the message
+
+Click **Send**. Internally this calls `ocppService.sendRawCall(action, payload)`, which:
+
+1. Logs the outgoing call with direction `Tx` in the message log
+2. Sends `[2, "<unique-id>", "<Action>", { ...payload }]` over the active WebSocket
+3. Waits for the CSMS response
+4. Logs the response with direction `Rx`
+
+<Warning>
+  The **Send** button is disabled until the emulator has an active WebSocket connection. Connect to your CSMS first from the **Connect** tab.
+</Warning>
+
+### Composer history
+
+The last 10 sent messages are shown in the **History** panel below the composer. Each entry displays the action name and the time it was sent. Click any history item to reload that action and payload back into the composer fields for quick re-sending or modification.
+
+---
+
+## Raw Payload Injection
+
+Raw payload injection is found in **Config → Simulate → Raw Payload Injection**. It bypasses every layer of OCPP processing and writes an arbitrary string directly to the underlying WebSocket.
+
+<Steps>
+  <Step title="Type your payload">
+    Enter any string into the textarea. The default example is a valid OCPP Call frame:
+
+    ```json
+    [2,"test-123","Heartbeat",{}]
+    ```
+
+    You can replace this with anything — a valid call, a broken frame, a partial message, or a proprietary extension.
+  </Step>
+  <Step title="Inject it">
+    Click **Inject Raw Payload**. The string is sent via `ocppService.sendRawString(raw)`, which calls `.ws?.send?.(raw)` directly on the underlying WebSocket object — no serialization, no message ID generation, no schema validation.
+  </Step>
+</Steps>
+
+### OCPP Call format reference
+
+For well-formed calls the wire format is:
+
+```json
+[2, "<unique-id>", "<Action>", { ...payload }]
+```
+
+| Position | Type | Description |
+|---|---|---|
+| `0` | `2` | Message type: Call |
+| `1` | string | Unique message ID (any string) |
+| `2` | string | OCPP action name |
+| `3` | object | Action payload |
+
+<Tip>
+  Use Raw Payload Injection to test what your CSMS does with a message type ID of `5` (undefined), an empty array `[]`, or a non-UTF-8 sequence. These cases are hard to produce with a standards-compliant client.
+</Tip>
+
+<Note>
+  Every raw injection is logged in the message log as a `RawInjection` / `Tx` entry so you can correlate it with any CSMS response that follows.
+</Note>

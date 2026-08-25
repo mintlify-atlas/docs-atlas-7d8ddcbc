@@ -1,0 +1,133 @@
+---
+title: "Save and Load Configuration Profiles"
+sidebarTitle: "Config Profiles"
+description: "Save charger configurations as named profiles, reload them instantly, and switch between different test scenarios without manual re-entry."
+---
+
+Reconfiguring a simulated charger from scratch every time you switch CSMS environments is tedious. Configuration profiles solve this by letting you snapshot the entire charger setup under a human-readable name — "Local Dev", "Staging CSMS", "Load Test" — and restore it with a single click.
+
+---
+
+## What a Profile Saves
+
+A profile is a complete snapshot of `EmulatorConfig` at the moment you press **Save**. That includes:
+
+| Config area | Fields captured |
+|-------------|-----------------|
+| **Connection** | `endpoint`, `chargePointId`, `ocppVersion`, `securityProfile`, `basicAuthPassword`, `numberOfConnectors`, `rfidTag` |
+| **Boot Notification** | `chargePointVendor`, `chargePointModel`, `chargePointSerialNumber`, `chargeBoxSerialNumber`, `firmwareVersion`, `iccid`, `imsi`, `meterType`, `meterSerialNumber` |
+| **Station Config** | All `stationConfig` key-value pairs (e.g. `HeartbeatInterval`, `MeterValueSampleInterval`) |
+| **Simulation** | `autoChargeTargetKWh`, `autoChargeDurationSec`, `autoChargeMeterIncrement`, measurand toggles, `responseDelayMs`, diagnostics settings |
+| **Vendor Extensions** | `vendorId`, `vendorErrorCode`, `customDataStr` |
+
+<Note>
+  Profiles capture **configuration only** — not runtime state. Logs, connector status, active transactions, the local auth list, and charging profiles received from the CSMS are never saved to a profile. Every profile load starts with a clean runtime.
+</Note>
+
+---
+
+## Where to Find Profiles
+
+Open the **Config panel** (click the ⚙ icon or the endpoint chip in the header) and navigate to the **Connect** tab. The **Saved Profiles** section is below the Security Profile fields and above the Fleet Spawn section.
+
+---
+
+## Saving a Profile
+
+<Steps>
+  <Step title="Configure the charger">
+    Set up all the fields you want to capture: CSMS URL, Charge Point ID, OCPP version, security profile, boot notification fields, station config keys, simulation settings, and any vendor extensions.
+  </Step>
+  <Step title="Enter a profile name">
+    Click the **Profile name…** input in the Saved Profiles section and type a descriptive name. Good names include the environment and variant, for example:
+
+    ```
+    Local Dev — OCPP 1.6
+    Staging — Basic Auth
+    Load Test — 2.0.1 Fleet
+    ```
+  </Step>
+  <Step title="Press Enter or click Save">
+    Hit **Enter** on the keyboard or click the **Save** button. The profile is added to the list immediately and the name input clears.
+
+    If you save with a name that already exists, the old profile is **replaced** — saving is always an upsert.
+  </Step>
+</Steps>
+
+---
+
+## Loading a Profile
+
+<Steps>
+  <Step title="Find the profile in the list">
+    Saved profiles appear as rows in the Saved Profiles section, each showing the profile name and the date it was created.
+  </Step>
+  <Step title="Click Load">
+    Click the **Load** button next to the profile. The entire `EmulatorConfig` of the current charger tab is replaced with the snapshot stored in the profile.
+  </Step>
+  <Step title="Reconnect if needed">
+    Config fields that affect the connection (endpoint, Charge Point ID, OCPP version, security profile) can only take effect on the next connection. If you loaded a profile while the charger was connected, **disconnect and reconnect** to apply those changes.
+  </Step>
+</Steps>
+
+---
+
+## Deleting a Profile
+
+Click the **×** button on the right side of a profile row to delete it permanently. There is no confirmation dialog — the delete is instant. If you deleted a profile by mistake, re-save with the same name while the config fields still hold the correct values.
+
+---
+
+## Profile Storage Details
+
+<Tip>
+  Profiles are stored in your browser's `localStorage` under the key `ocpp-emulator-storage` (schema version 3). They survive page reloads, tab closes, and browser restarts for as long as you don't clear site data. Profiles are **per browser** — they won't appear on another machine or in an incognito window.
+</Tip>
+
+The store persists only config and profiles, never runtime state:
+
+```
+localStorage["ocpp-emulator-storage"] = {
+  chargers: [
+    {
+      id: "abc123",
+      label: "Charger 1",
+      config: { /* full EmulatorConfig */ },
+      savedProfiles: [
+        { name: "Local Dev", config: { ... }, createdAt: "2025-01-15T..." },
+        { name: "Staging",   config: { ... }, createdAt: "2025-01-20T..." }
+      ]
+    }
+  ],
+  activeChargerId: "abc123"
+}
+```
+
+---
+
+## Profiles Are Per Charger Tab
+
+Each charger tab maintains its **own** independent list of saved profiles. Profiles saved on tab 1 are not visible on tab 2. This is intentional — different tabs often represent chargers of different hardware types or vendor identities, and mixing their profiles would cause confusion.
+
+If you want the same profile available on multiple tabs, save it separately on each tab while the target config is active.
+
+---
+
+## Practical Workflow
+
+A typical setup for a developer testing multiple CSMS environments:
+
+<Steps>
+  <Step title="Create a Local Dev profile">
+    Set `endpoint` to `ws://localhost:9000`, `chargePointId` to `CP-001`, `ocppVersion` to `ocpp1.6`. Save as **Local Dev**.
+  </Step>
+  <Step title="Create a Staging profile">
+    Change `endpoint` to `wss://staging.csms.example.com`, enable Basic Auth (Profile 1) and enter the password, switch `ocppVersion` to `ocpp2.0.1`. Save as **Staging CSMS**.
+  </Step>
+  <Step title="Create a Load Test profile">
+    Use the Fleet Spawn section to set a prefix and count, save the connection config as **Load Test — Fleet**. 
+  </Step>
+  <Step title="Switch environments in one click">
+    Each morning, click **Load** on whichever profile matches the environment you're testing against. Connect immediately — no manual re-entry required.
+  </Step>
+</Steps>

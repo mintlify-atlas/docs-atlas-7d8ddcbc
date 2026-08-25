@@ -1,0 +1,141 @@
+---
+title: "Contributing to OCPP WS Simulator"
+sidebarTitle: "Contributing"
+description: "How to contribute to OCPP WS Simulator — forking, branching, commit conventions, running lint/format, and opening pull requests."
+---
+
+OCPP WS Simulator is an open-source project and contributions of all kinds are welcome — bug fixes, new OCPP message support, documentation improvements, and tooling upgrades. This page walks you through everything you need to go from a fresh clone to an opened pull request.
+
+## Prerequisites
+
+Before you start, make sure you have the following installed:
+
+- **Node.js** ≥ 18.0.0
+- **npm** ≥ 10.x (bundled with Node.js 18+) — or **bun** as a drop-in alternative
+- **Git**
+
+## Development Setup
+
+This is a standalone Next.js application — there is no monorepo or workspace to navigate. Clone, install, and run:
+
+```bash
+git clone https://github.com/rohittiwari-dev/ocpp-ws-simulator.git
+cd ocpp-ws-simulator
+npm install
+cp .env.example .env
+npm run dev
+```
+
+The dev server starts at `http://localhost:3000`. Open that URL in your browser to see the emulator UI. Edit `.env` if you want to adjust the auth gate or credentials during development — see [Environment Variables](/deployment/environment-variables) for details.
+
+## Available Scripts
+
+All scripts are defined in `package.json` and run via `npm run`:
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the Next.js development server with hot reload |
+| `npm run build` | Compile a production build |
+| `npm run start` | Start the production server (run `build` first) |
+| `npm run lint` | Run the Biome linter across all source files (`biome check`) |
+| `npm run format` | Auto-format all source files with Biome (`biome format --write`) |
+
+<Tip>
+Run `npm run lint` before every commit. The CI pipeline checks linting on pull requests, so catching issues locally saves a round-trip.
+</Tip>
+
+## Contribution Workflow
+
+<Steps>
+  <Step title="Fork the repository">
+    Click **Fork** on the [GitHub repository page](https://github.com/rohittiwari-dev/ocpp-ws-simulator) to create your own copy under your account.
+  </Step>
+  <Step title="Clone your fork and create a feature branch">
+    ```bash
+    git clone https://github.com/<your-username>/ocpp-ws-simulator.git
+    cd ocpp-ws-simulator
+    git checkout -b feat/my-feature
+    ```
+    Use a descriptive branch name with one of these prefixes:
+
+    | Prefix | Purpose |
+    |---|---|
+    | `feat/` | New features |
+    | `fix/` | Bug fixes |
+    | `docs/` | Documentation changes |
+    | `refactor/` | Code refactoring (no behaviour change) |
+    | `chore/` | Maintenance, dependency updates, tooling |
+  </Step>
+  <Step title="Make your changes">
+    Write your code. Keep commits small and focused — one logical change per commit makes reviews easier and history cleaner.
+  </Step>
+  <Step title="Run lint and format">
+    ```bash
+    npm run lint
+    npm run format
+    ```
+    Fix any issues reported by Biome before moving on.
+  </Step>
+  <Step title="Commit using Conventional Commits">
+    Structure every commit message as `<type>: <description>` (or `<type>(<scope>): <description>`):
+
+    ```
+    feat: add OCPP 2.1 TransactionEvent support
+    fix: heartbeat timer not restarting after ChangeConfiguration
+    docs: add station-configuration reference page
+    chore: upgrade ocpp-ws-io to 2.1.14
+    refactor: extract message-builder into separate module
+    ```
+
+    See the [Conventional Commits](https://www.conventionalcommits.org/) spec for the full format, including breaking-change notation.
+  </Step>
+  <Step title="Push your branch">
+    ```bash
+    git push origin feat/my-feature
+    ```
+  </Step>
+  <Step title="Open a Pull Request against `main`">
+    Go to the upstream repository on GitHub and open a pull request from your branch into `main`. Fill in the PR template:
+
+    - Describe what the change does and why
+    - Link any related issues (`Closes #123`)
+    - Confirm your build passes: `npm run build`
+    - Confirm lint passes: `npm run lint`
+  </Step>
+</Steps>
+
+## Code Style
+
+The project uses **TypeScript** throughout with **Biome** for both linting and formatting (replacing ESLint and Prettier). A few conventions to follow:
+
+- **No `any`** — Use proper TypeScript types. If you need an escape hatch, add a comment explaining why.
+- **Naming** — `camelCase` for variables and functions; `PascalCase` for React components, classes, types, and interfaces.
+- **React** — Functional components and hooks only. No class components.
+- **Imports** — Keep imports organized; Biome will flag unused imports automatically.
+
+<Info>
+The Biome configuration in the repository root defines all formatting rules. Run `npm run format` to apply them automatically rather than adjusting your editor settings manually.
+</Info>
+
+## Reporting Bugs and Requesting Features
+
+Before opening a new issue, search the [issue tracker](https://github.com/rohittiwari-dev/ocpp-ws-simulator/issues) to check whether it is already tracked. When filing a bug report, include:
+
+- A clear description of the problem
+- Steps to reproduce
+- Expected vs. actual behaviour
+- Your environment: Node.js version, OS, browser version, and OCPP protocol version in use
+
+For significant new features, open an issue for discussion before investing time in implementation — this avoids duplicate effort and ensures the change aligns with the project's direction.
+
+## Security Vulnerabilities
+
+**Do not open a public issue for security vulnerabilities.** Instead, email the maintainer directly at **rohit@rohittiwari.me** with a description of the vulnerability and steps to reproduce. You will receive an acknowledgement within 48 hours. See [SECURITY.md](https://github.com/rohittiwari-dev/ocpp-ws-simulator/blob/main/SECURITY.md) for the full policy.
+
+## Code of Conduct
+
+This project follows the [Contributor Covenant](https://www.contributor-covenant.org/) Code of Conduct. Be respectful and constructive in all interactions — in issues, pull requests, and any community spaces. Instances of abusive or harassing behaviour can be reported to **rohit@rohittiwari.me**.
+
+## License
+
+OCPP WS Simulator is released under the **MIT License**. By submitting a pull request, you agree that your contribution will be licensed under the same MIT terms.

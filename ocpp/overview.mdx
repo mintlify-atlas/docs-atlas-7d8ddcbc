@@ -1,0 +1,121 @@
+---
+title: "OCPP Protocol Support in the Simulator"
+sidebarTitle: "Overview"
+description: "How OCPP WS Simulator implements OCPP 1.6J, 2.0.1, and 2.1 over WebSockets, including message framing, protocol negotiation, and supported feature profiles."
+---
+
+OCPP WS Simulator is a fully browser-based charge point emulator that speaks OCPP over a real WebSocket connection — no server-side process required. It uses the `ocpp-ws-io` library's `BrowserOCPPClient` under the hood, which handles WebSocket subprotocol negotiation, message framing, call/response correlation, and automatic reconnection. The simulator supports three protocol versions simultaneously, letting you switch between them per charger slot without restarting the application.
+
+## Protocol Versions
+
+<CardGroup cols={3}>
+  <Card title="OCPP 1.6J" icon="plug">
+    The most widely deployed version. Full Core profile plus Reservation, SmartCharging, RemoteTrigger, and LocalAuthListManagement feature profiles.
+  </Card>
+  <Card title="OCPP 2.0.1" icon="bolt">
+    EVSE-centric model with `TransactionEvent`, device model variables via `GetVariables`/`SetVariables`, and enhanced security handling.
+  </Card>
+  <Card title="OCPP 2.1" icon="zap">
+    Shares the same handler set as 2.0.1 in the simulator. Both versions use `registerHandlers201()` and all `sendBootNotification201()` outgoing methods.
+  </Card>
+</CardGroup>
+
+## WebSocket Connection
+
+The simulator connects to a CSMS using the standard OCPP-J URL pattern:
+
+```
+<endpoint>/<chargePointId>
+```
+
+For example:
+
+```
+ws://csms.example.com/CP-001
+```
+
+The `endpoint` and `chargePointId` are configured separately in the connection panel — the client concatenates them before opening the WebSocket. The subprotocol header sent during the upgrade handshake determines which OCPP version the CSMS will use:
+
+| Version selected | WebSocket subprotocol |
+|---|---|
+| OCPP 1.6 | `ocpp1.6` |
+| OCPP 2.0.1 | `ocpp2.0.1` |
+| OCPP 2.1 | `ocpp2.1` |
+
+<Note>
+  Security Profile 1 (HTTP Basic Auth) is supported in the browser environment. The password is passed as the WebSocket URL credential when `securityProfile` is set to `1` and a `basicAuthPassword` is configured. Security Profiles 2 and 3 (TLS client certificates) are not available in a browser WebSocket context and are not supported.
+</Note>
+
+## OCPP-J Message Format
+
+All OCPP messages travel as JSON arrays over the WebSocket. The simulator constructs and parses these frames automatically, but you can inspect every raw frame in the message log panel.
+
+**Call (CP → CSMS or CSMS → CP request):**
+
+```json
+[2, "<MessageId>", "<Action>", { "<payload>" }]
+```
+
+**CallResult (response to a Call):**
+
+```json
+[3, "<MessageId>", { "<payload>" }]
+```
+
+**CallError (error response):**
+
+```json
+[4, "<MessageId>", "<ErrorCode>", "<Description>", { "<details>" }]
+```
+
+The `MessageId` is a short random string (generated with `nanoid`) that ties a CallResult or CallError back to its originating Call. The simulator logs both directions with matching IDs so you can trace the full exchange.
+
+## Connection Lifecycle
+
+<Steps>
+  <Step title="Connect">
+    The `BrowserOCPPClient` opens a WebSocket to `<endpoint>/<chargePointId>` and negotiates the OCPP subprotocol. The emulator status changes to **connecting**, then **connected** on the `open` event.
+  </Step>
+  <Step title="BootNotification">
+    Immediately after the `open` event fires, the simulator sends a `BootNotification` message to the CSMS. On an `Accepted` response the `HeartbeatInterval` returned by the CSMS is applied and the heartbeat timer starts.
+  </Step>
+  <Step title="StatusNotification">
+    After a successful `BootNotification`, a `StatusNotification` is sent for every connector (OCPP 1.6) or every EVSE connector (OCPP 2.0.1/2.1), reporting the current `Available` status.
+  </Step>
+  <Step title="Heartbeat loop">
+    The heartbeat timer fires every `HeartbeatInterval` seconds (default 300 s, updated from the BootNotification response). Each tick sends an empty `Heartbeat` message to keep the connection alive.
+  </Step>
+</Steps>
+
+## Reconnection
+
+The simulator passes `reconnect: true` and `maxReconnects: 5` to the `BrowserOCPPClient`. If the WebSocket closes unexpectedly (not a deliberate user disconnect), the client will attempt up to **5 automatic reconnects** with exponential backoff. Each attempt is logged as a `System / Reconnecting` event with the attempt number and delay in milliseconds. A clean disconnect (code `1000`, reason `"User disconnect"`) does not trigger reconnection.
+
+When the connection closes for any reason, all connector states are reset to their defaults and all running timers (heartbeat, meter value intervals, upload simulation, reservation expiry) are cleared.
+
+## Supported OCPP 1.6 Feature Profiles
+
+| Feature Profile | Included Handlers |
+|---|---|
+| **Core** | BootNotification, Heartbeat, StatusNotification, Authorize, StartTransaction, StopTransaction, MeterValues, Reset, RemoteStartTransaction, RemoteStopTransaction, ChangeAvailability, ClearCache, GetConfiguration, ChangeConfiguration, UnlockConnector, DataTransfer |
+| **Reservation** | ReserveNow, CancelReservation |
+| **SmartCharging** | SetChargingProfile, ClearChargingProfile, GetCompositeSchedule |
+| **RemoteTrigger** | TriggerMessage |
+| **LocalAuthListManagement** | SendLocalList, GetLocalListVersion |
+
+The full list is exposed as a read-only configuration key:
+
+```
+SupportedFeatureProfiles = Core,Reservation,SmartCharging,RemoteTrigger,LocalAuthListManagement
+```
+
+## Further Reading
+
+<CardGroup cols={2}>
+  <Card title="OCPP 1.6 Messages" icon="list" href="/ocpp/ocpp16-messages">
+    Complete reference for all CP→CSMS outgoing messages and CSMS→CP incoming handlers in OCPP 1.6J mode.
+  </Card>
+  <Card title="OCPP 2.0.1 / 2.1 Messages" icon="list" href="/ocpp/ocpp201-messages">
+    Complete reference for TransactionEvent, GetVariables/SetVariables, and all CSMS commands in OCPP 2.0.1 and 2.1 mode.
+  </Card>
+</CardGroup>

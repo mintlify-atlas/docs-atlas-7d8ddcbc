@@ -1,47 +1,118 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Started with OCPP WS Simulator"
+sidebarTitle: "Quickstart"
+description: "Launch the OCPP WS Simulator in under two minutes using npx ocpp-ws-cli studio or by cloning and running locally."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
+Getting the OCPP WS Simulator up and running takes less than two minutes. You have two options: use the official `ocpp-ws-cli` tool to launch the simulator automatically without cloning anything, or clone the repository and run it directly. Either way, the result is the same — a full charge point emulator accessible at `http://localhost:3000`, ready to connect to your CSMS.
 
 ## Prerequisites
 
-Before you begin, you must have:
+Before you start, make sure the following are available on your machine:
 
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
+- **Node.js** `>= 18.0.0`
+- **npm** or **bun**
 
-## Get started
+## Launch the Simulator
+
+<Tabs>
+  <Tab title="CLI (Recommended)">
+    The fastest way to start is with `ocpp-ws-cli`. It downloads, installs, and launches the simulator for you — no cloning required.
+
+    **Option A — Direct launch:**
+
+    ```bash
+    npx ocpp-ws-cli studio
+    ```
+
+    **Option B — Interactive menu:**
+
+    ```bash
+    npx ocpp-ws-cli
+    ```
+
+    When the interactive menu appears, select **Visual Simulator** from the list. The CLI will handle the rest and open the simulator in your browser automatically.
+
+    <Tip>
+      `npx` always resolves the latest published version of `ocpp-ws-cli`. If you want to pin a specific version, install it globally first: `npm install -g ocpp-ws-cli`.
+    </Tip>
+  </Tab>
+  <Tab title="Clone & Run">
+    Clone the standalone repository and run it directly with Node.js. No monorepo setup is required.
+
+    ```bash
+    git clone https://github.com/rohittiwaridev/ocpp-ws-simulator.git
+    cd ocpp-ws-simulator
+    npm install
+    npm run dev
+    ```
+
+    Once the dev server starts, open [http://localhost:3000](http://localhost:3000) in your browser.
+
+    <Note>
+      For production deployments, see the [Self-Hosting](/self-hosting) guide which covers `npm run build` and environment variable configuration.
+    </Note>
+  </Tab>
+</Tabs>
+
+## Your First Connection
+
+Once the simulator is open at `http://localhost:3000`, follow these steps to connect a virtual charge point to your CSMS.
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
-
-    ```bash
-    npm install your-package
-    ```
+  <Step title="Open the connection settings">
+    Click the **Settings** icon (⚙) in the top header, or click the endpoint chip that shows the current WebSocket URL. This opens the connection configuration panel.
   </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+  <Step title="Enter your CSMS WebSocket URL">
+    In the **CSMS Endpoint** field, enter the full WebSocket URL of your CSMS. For example:
 
-    ```bash
-    your-cli init
     ```
+    ws://localhost:9000/CP-001
+    ```
+
+    If your CSMS uses TLS, use a `wss://` URL. If it requires Basic Auth (OCPP Security Profile 1), enable the **Basic Auth** toggle and enter the password.
   </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+  <Step title="Set the Charge Point ID">
+    Enter the identity the simulator will use when connecting. This becomes the WebSocket sub-path and is sent in the `BootNotification` payload. For example:
 
-    ```bash
-    your-cli start
     ```
+    CP-001
+    ```
+
+    Each charger slot in the simulator has its own independent identity, so you can run multiple virtual chargers simultaneously with different IDs.
+  </Step>
+  <Step title="Choose the OCPP version">
+    Use the version picker to select the protocol your CSMS expects:
+
+    - **ocpp1.6** — OCPP 1.6J (JSON)
+    - **ocpp2.0.1** — OCPP 2.0.1
+    - **ocpp2.1** — OCPP 2.1
+
+    The simulator switches handler sets automatically when you change the version.
+  </Step>
+  <Step title="Click Connect">
+    Press the **Connect** button. The simulator immediately:
+
+    1. Opens a WebSocket connection to your CSMS endpoint.
+    2. Sends a `BootNotification` request with the configured charge point vendor, model, and serial number.
+    3. Starts the **heartbeat timer** using the interval returned by the CSMS in the `BootNotificationConf` response (defaulting to 300 seconds if none is provided).
+    4. Sends a `StatusNotification` for each configured connector, reporting `Available` status.
+
+    All of this is visible in real time in the **OCPP Log** panel on the right side of the screen.
   </Step>
 </Steps>
 
-<Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
+## What Happens After Connect
 
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
-</Tip>
+Once the WebSocket handshake completes and `BootNotification` is accepted, the simulator is in a fully live state:
+
+- **Heartbeat** messages are sent automatically on the interval negotiated with your CSMS.
+- **StatusNotification** is sent for each connector (1 or 2, depending on your configuration), establishing the initial `Available` status in the CSMS.
+- The **OCPP Log** panel begins populating with every message exchange — outgoing (`Tx`), incoming (`Rx`), system events (`System`), and any errors (`Error`).
+- The CSMS can now send commands — `RemoteStartTransaction`, `TriggerMessage`, `Reset`, `SetChargingProfile`, and more — and the simulator will respond correctly according to the selected OCPP version.
+
+You can now use the connector cards to manually authorize tags, start and stop transactions, send meter readings, and explore the full range of simulated charge point behaviors.
+
+<Info>
+  For a complete walkthrough of all configuration options — boot notification fields, station config keys, simulation parameters, and security profiles — see the [Connecting guide](/guides/connecting).
+</Info>

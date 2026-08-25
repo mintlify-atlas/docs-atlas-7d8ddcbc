@@ -1,0 +1,92 @@
+---
+title: "Configure the Auth Gate for Team Deployments"
+sidebarTitle: "Auth Gate"
+description: "Set up username/password authentication for shared OCPP WS Simulator deployments using the built-in Next.js auth gate and session cookies."
+---
+
+When a team of developers shares a single deployed instance of the OCPP WS Simulator, you need a way to prevent unauthorized access to the emulator UI and its API routes. The simulator ships with a built-in auth gate — a lightweight username/password login screen backed by an `httpOnly` session cookie — that you can enable or disable with two environment variables.
+
+## How the Auth Gate Works
+
+The auth gate is implemented as a React component called `AuthGate` that wraps the entire emulator UI. On the server side, two Next.js API routes handle credential verification and session management.
+
+<Steps>
+  <Step title="Page load — session check">
+    When the app loads in the browser, `AuthGate` reads `NEXT_PUBLIC_ALLOW_AUTH`. If it is `"true"`, the component calls `GET /api/auth/check`. The server checks for a valid `ocpp_sim_auth` cookie. If the cookie is present and equals `"1"`, the API returns `{ ok: true }` and the user goes straight to the emulator. If not, the login form is shown.
+  </Step>
+  <Step title="Login form submission">
+    The user enters their username and password. The form `POST`s to `/api/auth` with a JSON body of `{ username, password }`. The server compares the submitted values against the `MASTER_USERNAME` and `MASTER_PASSWORD` environment variables.
+  </Step>
+  <Step title="Session cookie issued">
+    On a successful credential match, the server sets an `httpOnly`, `SameSite=lax` cookie named `ocpp_sim_auth` with a value of `"1"` and a `maxAge` of **10 days**. The browser stores the cookie and subsequent page loads pass the session check automatically.
+  </Step>
+  <Step title="Session expiry and logout">
+    After 10 days the cookie expires and the user must log in again. A logout action sends `DELETE /api/auth`, which clears the cookie immediately by setting `maxAge: 0`.
+  </Step>
+</Steps>
+
+When `ALLOW_AUTH` is `"false"`, both the client-side `AuthGate` and the server-side API routes skip all checks and allow access unconditionally.
+
+## Enabling the Auth Gate
+
+Set the following variables in your `.env` file before starting the server:
+
+```env
+NEXT_PUBLIC_ALLOW_AUTH="true"
+ALLOW_AUTH="true"
+MASTER_USERNAME="your_username"
+MASTER_PASSWORD="your_secure_password"
+```
+
+<Tip>
+Choose a password of at least 16 characters with a mix of letters, numbers, and symbols for any internet-facing deployment.
+</Tip>
+
+After updating `.env`, rebuild and restart the server so that `NEXT_PUBLIC_ALLOW_AUTH` is baked into the Next.js client bundle:
+
+```bash
+npm run build
+npm run start
+```
+
+## Disabling the Auth Gate
+
+For local development where only you are using the instance, disable the auth gate to skip the login screen entirely:
+
+```env
+NEXT_PUBLIC_ALLOW_AUTH="false"
+ALLOW_AUTH="false"
+```
+
+You can also remove both variables entirely — the simulator treats any value other than `"true"` as disabled and defaults to open access. When disabled, `MASTER_USERNAME` and `MASTER_PASSWORD` are not required and are ignored even if present.
+
+## API Routes Reference
+
+<CardGroup cols={2}>
+  <Card title="POST /api/auth" icon="lock">
+    Verifies submitted credentials against `MASTER_USERNAME` / `MASTER_PASSWORD`. On success, sets the `ocpp_sim_auth` session cookie (10-day `maxAge`, `httpOnly`, `SameSite=lax`). Returns `{ ok: true }` or `{ ok: false, error: "Invalid credentials" }` with HTTP 401.
+  </Card>
+  <Card title="GET /api/auth/check" icon="circle-check">
+    Lightweight session validation called on every page load. Returns `{ ok: true }` if the `ocpp_sim_auth` cookie is valid, or HTTP 401 if missing or invalid. Returns `{ ok: true }` unconditionally when `ALLOW_AUTH` is not `"true"`.
+  </Card>
+  <Card title="DELETE /api/auth" icon="arrow-right-from-bracket">
+    Logout endpoint. Clears the `ocpp_sim_auth` cookie by setting `maxAge: 0` and returns `{ ok: true }`. Safe to call even when auth is disabled.
+  </Card>
+</CardGroup>
+
+## Security Considerations
+
+<Warning>
+Never expose the OCPP WS Simulator to the public internet without the auth gate enabled. The emulator can initiate WebSocket connections to any CSMS endpoint you configure, which could be abused if left unprotected.
+</Warning>
+
+- **Strong passwords** — The auth gate performs a plain equality check against `MASTER_USERNAME` and `MASTER_PASSWORD`. There is no rate limiting built in, so pair it with your hosting platform's request throttling or a reverse proxy for brute-force protection.
+- **Single shared credential** — The gate supports exactly one username/password pair. If you need per-user access control or SSO integration (SAML, OIDC), place the simulator behind a reverse proxy such as Nginx, Caddy, or an identity-aware proxy like Cloudflare Access or Google IAP.
+- **Cookie scope** — The `ocpp_sim_auth` cookie is `httpOnly` (not accessible to JavaScript), `SameSite=lax` (CSRF-resistant for normal navigation), and scoped to path `/`. Serve the application over HTTPS in production to prevent cookie interception.
+- **Secrets in environment** — Store `MASTER_USERNAME` and `MASTER_PASSWORD` in your hosting platform's secret manager (Vercel environment variables, Railway secrets, Docker secrets, etc.) rather than committing them in `.env`.
+
+<Note>
+The auth gate only protects the web UI and the simulator's own API routes. The WebSocket connection the simulator opens to your CSMS is a completely separate network path. Its security is governed by the OCPP security profile you configure — TLS, Basic Auth, or certificate-based authentication — entirely independent of this auth gate.
+</Note>
+
+For the full list of variables and their defaults, see the [Environment Variables](/deployment/environment-variables) reference.

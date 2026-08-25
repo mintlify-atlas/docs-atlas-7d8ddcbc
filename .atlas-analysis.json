@@ -1,0 +1,118 @@
+{
+  "projectType": "saas",
+  "projectName": "OCPP WS Simulator",
+  "projectDescription": "A browser-based visual OCPP 1.6, 2.0.1, and 2.1 charge point emulator for testing and debugging EV charging station management systems (CSMS).",
+  "theme": "luma",
+  "primaryColor": "#a0a8b8",
+  "lightColor": "#9858f4",
+  "darkColor": "#bb7ffb",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "self-hosting"
+            ]
+          },
+          {
+            "group": "Using the Simulator",
+            "pages": [
+              "guides/connecting",
+              "guides/charging-sessions",
+              "guides/multi-charger",
+              "guides/configuration-profiles"
+            ]
+          },
+          {
+            "group": "Advanced Features",
+            "pages": [
+              "guides/simulation-controls",
+              "guides/message-composer",
+              "guides/scenario-macros",
+              "guides/fault-injection"
+            ]
+          },
+          {
+            "group": "OCPP Protocol Reference",
+            "pages": [
+              "ocpp/overview",
+              "ocpp/ocpp16-messages",
+              "ocpp/ocpp201-messages",
+              "ocpp/station-configuration"
+            ]
+          },
+          {
+            "group": "Deployment & Security",
+            "pages": [
+              "deployment/environment-variables",
+              "deployment/auth-gate",
+              "deployment/contributing"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Visual multi-charger OCPP 1.6, 2.0.1, and 2.1 simulation in the browser",
+    "Real-time TX/RX/System/Error OCPP message log with JSON viewer",
+    "Per-connector transaction controls: start, stop, authorize, plug/unplug, cable lock",
+    "Mock meter values with configurable measurands (energy, power, SoC, voltage, current, temp, frequency)",
+    "Fleet spawn for bulk-creating and connecting multiple simulated chargers for load testing",
+    "Automated scenario macros (e.g., Full Charge Cycle, Auth Failure & Unplug, Fault Recovery)",
+    "Custom message composer for sending arbitrary CP→CSMS OCPP calls",
+    "Raw WebSocket payload injection for chaos/edge-case testing",
+    "Fault injection with hardware error codes (GroundFailure, OverVoltage, etc.)",
+    "OCPP station configuration editing (OCPP 1.6 keys and OCPP 2.x device model variables)",
+    "Vendor extension support: DataTransfer, customData, vendor error codes",
+    "Optional auth gate with username/password for team deployments",
+    "Saved configuration profiles for quick switching between test scenarios",
+    "Configurable response delay to simulate CSMS timeout scenarios",
+    "Built on ocpp-ws-io — the underlying OCPP WebSocket RPC engine"
+  ],
+  "publicApiSurface": [
+    "OCPPService.connect()",
+    "OCPPService.disconnect()",
+    "OCPPService.sendBootNotification()",
+    "OCPPService.sendBootNotification201()",
+    "OCPPService.sendHeartbeat()",
+    "OCPPService.sendStatusNotification(connectorId, status, errorCode?)",
+    "OCPPService.sendStatusNotification201(evseId, connectorId, status)",
+    "OCPPService.authorize(connectorId, idTag)",
+    "OCPPService.sendAuthorize201(idToken, type?)",
+    "OCPPService.startTransaction(connectorId, idTag?)",
+    "OCPPService.startTransaction201(evseId, idTag)",
+    "OCPPService.stopTransaction(connectorId)",
+    "OCPPService.stopTransaction201(evseId, reason?)",
+    "OCPPService.sendTransactionEvent(trigger, evseId, reason?, meterValue?)",
+    "OCPPService.sendMeterValues(connectorId)",
+    "OCPPService.sendDataTransfer(vendorId?, messageId?, data?)",
+    "OCPPService.sendFirmwareStatus(status)",
+    "OCPPService.sendDiagnosticsStatus(status)",
+    "OCPPService.startDiagnosticsUpload()",
+    "OCPPService.triggerFault(connectorId, errorCode)",
+    "OCPPService.sendRawCall(action, payload)",
+    "OCPPService.sendRawString(raw)",
+    "OCPPService.startAutoCharge(connectorId)",
+    "OCPPService.stopAutoCharge(connectorId)",
+    "OCPPService.runScenario(macroName, steps)",
+    "OCPPService.sendSecurityEventNotification(type, info?)",
+    "OCPPService.sendLogStatusNotification(status, requestId?)",
+    "getService(chargerId): OCPPService",
+    "removeService(chargerId): void",
+    "getActiveService(): OCPPService",
+    "useEmulatorStore — Zustand store with charger slots, runtime state, and all actions",
+    "useActiveCharger() — React hook returning active charger state and bound actions",
+    "EmulatorConfig — configuration shape (endpoint, chargePointId, ocppVersion, securityProfile, bootNotification, stationConfig, simulation, rfidTag, numberOfConnectors, vendorConfig)",
+    "SimulationConfig — auto-charge, diagnostics, firmware, measurands, responseDelayMs",
+    "ScenarioStep / ScenarioMacro — step-based scenario automation types",
+    "ConnectorState — per-connector runtime state (status, idTag, inTransaction, transactionId, meterValues, chargingProfiles, reservation)",
+    "EVSEState — OCPP 2.x EVSE runtime state",
+    "ComponentVariable — OCPP 2.x device model variable"
+  ]
+}

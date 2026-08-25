@@ -1,0 +1,136 @@
+---
+title: "Inject Hardware Faults for CSMS Testing"
+sidebarTitle: "Fault Injection"
+description: "Simulate hardware faults — ground failures, overvoltage, meter failures — and use per-connector fault controls to test how your CSMS handles error states."
+---
+
+Fault injection lets you instantly put one or all connectors into a `Faulted` state with a specific OCPP error code, so you can verify that your CSMS raises the correct alerts, blocks new transactions, and recovers cleanly when the hardware comes back online. The emulator provides bulk fault buttons for quick end-to-end tests and fine-grained per-connector controls when you need to isolate a single port.
+
+## What fault injection does
+
+When `triggerFault(connectorId, errorCode)` is called, the emulator performs these steps in order:
+
+<Steps>
+  <Step title="Stop any active transaction">
+    If the target connector has `inTransaction: true`, the emulator sets `stopReason: "Other"` and immediately calls `stopTransaction(connectorId)`. The CSMS receives a `StopTransaction` (OCPP 1.6) or `TransactionEvent { eventType: "Ended" }` (OCPP 2.x) before the fault is reported.
+  </Step>
+  <Step title="Set connector status to Faulted">
+    The connector's status in the store is updated to `"Faulted"`.
+  </Step>
+  <Step title="Send StatusNotification">
+    A `StatusNotification` is sent to the CSMS:
+
+    <Tabs>
+      <Tab title="OCPP 1.6">
+        ```json
+        {
+          "connectorId": 1,
+          "errorCode": "GroundFailure",
+          "status": "Faulted",
+          "timestamp": "2024-06-01T12:00:00Z"
+        }
+        ```
+      </Tab>
+      <Tab title="OCPP 2.x">
+        ```json
+        {
+          "evseId": 1,
+          "connectorId": 1,
+          "connectorStatus": "Faulted",
+          "timestamp": "2024-06-01T12:00:00Z"
+        }
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+</Steps>
+
+---
+
+## Bulk fault injection
+
+The **Simulate** tab contains a **Fault Injection** section with six one-click fault buttons. Each button calls `ocppService.triggerFault(connectorId, code)` for **every connector** on the active charger (both connector 1 and connector 2 if two connectors are configured).
+
+| Button label | Error code sent |
+|---|---|
+| Ground Fault | `GroundFailure` |
+| Over Voltage | `OverVoltage` |
+| Meter Fail | `PowerMeterFailure` |
+| EV Comm Error | `EVCommunicationError` |
+| Reader Fail | `ReaderFailure` |
+| Internal Error | `InternalError` |
+
+<Note>
+  The fault buttons are disabled when the emulator is not connected. Establish a WebSocket session first.
+</Note>
+
+---
+
+## Per-connector fault injection
+
+For surgical control over a single connector, use the **Testing & Diagnostics** section on the Connector Panel.
+
+<Steps>
+  <Step title="Choose an error code">
+    Open the **Inject Fault Code** dropdown. The full set of supported error codes is:
+
+    `InternalError` · `ConnectorLockFailure` · `EVCommunicationError` · `GroundFailure` · `HighTemperature` · `LocalListConflict` · `OtherError` · `OverCurrentFailure` · `PowerMeterFailure` · `PowerSwitchFailure` · `ReaderFailure` · `ResetFailure` · `UnderVoltage` · `OverVoltage` · `WeakSignal`
+  </Step>
+  <Step title="Trip the fault">
+    Click **Trip Fault**. Only the connector whose panel you are viewing is affected — other connectors are untouched.
+  </Step>
+</Steps>
+
+---
+
+## Per-connector status override
+
+Use the status override controls to push any connector status directly to the CSMS without triggering the full fault flow.
+
+<Steps>
+  <Step title="Select a status">
+    Open the **Override Status** dropdown on the Connector Panel. All valid `ConnectorStatus` values are listed:
+
+    `Available` · `Preparing` · `Charging` · `SuspendedEV` · `SuspendedEVSE` · `Finishing` · `Reserved` · `Unavailable` · `Faulted`
+  </Step>
+  <Step title="Push the status">
+    Click **Push Status**. A `StatusNotification` is sent immediately with the selected status and the current timestamp. No transaction is stopped and no store flags are changed — it is a pure status broadcast.
+  </Step>
+</Steps>
+
+<Tip>
+  After tripping a fault, use **Push Status → Available** to recover the connector without going through a full reset cycle. This is faster than triggering a `Reset` from the CSMS.
+</Tip>
+
+---
+
+## Maintenance mode
+
+The Connector Panel exposes two buttons for toggling a connector in and out of a scheduled maintenance window.
+
+| Button | Action |
+|---|---|
+| **Maint.** | Sets connector status to `Unavailable` and sends `StatusNotification { status: "Unavailable" }` |
+| **End Maint.** | Restores connector status to `Available` and sends `StatusNotification { status: "Available" }` |
+
+<Info>
+  Maintenance mode is modelled as a `ChangeAvailability`-equivalent local action — it does not wait for a CSMS command. Use it to test that your CSMS correctly blocks remote start requests while a connector is `Unavailable`.
+</Info>
+
+---
+
+## Vendor error codes
+
+If you need every outgoing `StatusNotification` to carry a non-standard error string, set a **Vendor Error Code** in **Config → Vendor → Simulated Vendor Errors**.
+
+When `vendorErrorCode` is set to a non-empty string, the `sendStatusNotification` method replaces the standard `errorCode` field value with the vendor string:
+
+```typescript
+errorCode: vendorConfig.vendorErrorCode || errorCode
+```
+
+This applies to **all** StatusNotification messages from that charger — fault notifications, normal status transitions, and status overrides — for as long as the vendor error code is non-empty.
+
+<Warning>
+  Setting a vendor error code affects every StatusNotification, not just fault ones. Clear it when you are done testing vendor-specific error handling to avoid confusing other CSMS tests.
+</Warning>

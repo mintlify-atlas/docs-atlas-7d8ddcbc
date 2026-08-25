@@ -1,0 +1,173 @@
+---
+title: "OCPP Station Configuration Keys Reference"
+sidebarTitle: "Station Configuration"
+description: "Reference for all OCPP 1.6 station config keys and OCPP 2.x device model variables supported by OCPP WS Simulator — editable values and read-only defaults."
+---
+
+The simulator maintains two separate but parallel configuration stores — one for OCPP 1.6 (`stationConfig`) and one for OCPP 2.0.1/2.1 (`deviceModel`). Both are populated with sensible defaults on first load, persist across browser sessions, and can be modified either through the UI or via CSMS-initiated commands. This page documents every key and variable in both stores, grouped by functional area.
+
+## OCPP 1.6 Station Config Keys
+
+These keys are the values returned by `GetConfiguration` and written by `ChangeConfiguration`. The `readonly` flag controls whether `ChangeConfiguration` will accept a change (`"Rejected"` is returned for read-only keys). Several keys are **derived** automatically from other simulator settings and cannot be changed directly.
+
+### Core & Security
+
+| Key | Default Value | Writable | Description |
+|---|---|---|---|
+| `AuthorizeRemoteTxRequests` | `false` | ❌ Read-only | Whether the simulator sends an `Authorize` message before processing a `RemoteStartTransaction` request. Currently always `false`. |
+| `SecurityProfile` | `0` | ✅ Writable | Active security profile. `0` = plain WebSocket, `1` = HTTP Basic Auth. Profiles 2 and 3 are not supported in the browser environment. |
+| `AuthorizationKey` | `""` | ✅ Writable | Basic auth key used when `SecurityProfile` is `1`. Maps to `basicAuthPassword` in the connection config. |
+| `CpoName` | `ocpp-ws-io` | ✅ Writable | Charge Point Operator name. Used for informational purposes only. |
+| `ResetRetries` | `3` | ✅ Writable | Number of reset retry attempts. Informational — the reconnect limit is separately controlled by `maxReconnects: 5` in the WebSocket client. |
+| `WebSocketPingInterval` | `600` | ✅ Writable | WebSocket keep-alive ping interval in seconds. Passed to the underlying `BrowserOCPPClient`. |
+
+### Connection & Diagnostics
+
+| Key | Default Value | Writable | Description |
+|---|---|---|---|
+| `ConnectionTimeOut` | `60` | ✅ Writable | EV connection timeout in seconds. How long to wait for the EV to respond after the cable is plugged in before abandoning the session. |
+| `HeartbeatInterval` | `300` | ✅ Writable | Heartbeat interval in seconds. **Automatically updated** from the `interval` field in the `BootNotification` response. Changing this via `ChangeConfiguration` immediately restarts the heartbeat timer. |
+| `TransactionMessageAttempts` | `3` | ✅ Writable | Number of times to retry a transaction-related message if no response is received. |
+| `TransactionMessageRetryInterval` | `60` | ✅ Writable | Seconds to wait between transaction message retries. |
+
+### Smart Charging
+
+| Key | Default Value | Writable | Description |
+|---|---|---|---|
+| `ChargeProfileMaxStackLevel` | `1` | ❌ Read-only | Maximum stack level allowed for charging profiles. |
+| `MaxChargingProfilesInstalled` | `10` | ❌ Read-only | Maximum number of charging profiles that can be installed simultaneously. |
+| `ChargingScheduleAllowedChargingRateUnit` | `Current,Power` | ❌ Read-only | Charging rate units accepted in charging schedules. Both Ampere (`A`) and Watt (`W`) are supported. |
+| `ChargingScheduleMaxPeriods` | `1` | ❌ Read-only | Maximum number of periods in a single charging schedule. |
+
+### Telemetry & Meter Values
+
+| Key | Default Value | Writable | Description |
+|---|---|---|---|
+| `MeterValueSampleInterval` | `60` | ✅ Writable | How often (in seconds) the simulator sends periodic `MeterValues` messages during an active transaction. |
+| `ClockAlignedDataInterval` | `0` | ❌ Read-only | Interval in seconds for clock-aligned meter data. `0` means disabled. |
+| `MeterValuesAlignedData` | `0` | ❌ Read-only | Measurands included in clock-aligned meter data. |
+| `MeterValuesSampledData` | `Energy.Active.Import.Register,Power.Active.Import` | ❌ Read-only | Comma-separated list of measurands included in sampled `MeterValues`. **Derived automatically** from the measurands configuration — enabling or disabling measurands (Energy, Power, SoC, Voltage, etc.) regenerates this value. |
+
+<Note>
+  `MeterValuesSampledData` and `ConnectorPhaseRotation` are the two "derived" keys in the station config — their values are computed from the simulation's measurands settings and `numberOfConnectors`. They cannot be changed via `ChangeConfiguration` (the request will be rejected) and are updated whenever you toggle measurands in the Config panel.
+</Note>
+
+### Local Authorization
+
+| Key | Default Value | Writable | Description |
+|---|---|---|---|
+| `LocalAuthListMaxLength` | `100` | ❌ Read-only | Maximum number of entries in the local authorization list. |
+| `SendLocalListMaxLength` | `10` | ❌ Read-only | Maximum number of entries that can be sent in a single `SendLocalList` call. |
+| `LocalAuthorizeOffline` | `false` | ❌ Read-only | Whether to accept locally cached RFID tags when the CSMS is unreachable. |
+| `LocalPreAuthorize` | `false` | ❌ Read-only | Whether to pre-authorize transactions using the local list before contacting the CSMS. |
+
+### Transaction & Feature Discovery
+
+| Key | Default Value | Writable | Description |
+|---|---|---|---|
+| `GetConfigurationMaxKeys` | `20` | ❌ Read-only | Maximum number of keys that can be requested in a single `GetConfiguration` call. |
+| `NumberOfConnectors` | `1` | ❌ Read-only | Number of connectors on this charge point. **Derived automatically** from the `numberOfConnectors` config setting (1 or 2). |
+| `ConnectorPhaseRotation` | `Unknown` | ❌ Read-only | Phase rotation string per connector. **Derived automatically** from the number of connectors and the three-phase measurands setting. |
+| `SupportedFeatureProfiles` | `Core,Reservation,SmartCharging,RemoteTrigger,LocalAuthListManagement` | ❌ Read-only | Comma-separated list of supported OCPP 1.6 feature profiles. |
+| `StopTransactionOnEVSideDisconnect` | `true` | ❌ Read-only | Whether to automatically stop the transaction when the EV disconnects. |
+| `StopTransactionOnInvalidId` | `true` | ❌ Read-only | Whether to stop a transaction when the idTag becomes invalid mid-session. |
+| `StopTxnAlignedData` | `" "` | ❌ Read-only | Measurands included in the final `StopTransaction` meter values (aligned). |
+| `StopTxnSampledData` | `" "` | ❌ Read-only | Measurands included in the final `StopTransaction` meter values (sampled). |
+| `UnlockConnectorOnEVSideDisconnect` | `true` | ❌ Read-only | Whether to unlock the connector automatically when the EV side disconnects. |
+
+---
+
+## OCPP 2.x Device Model Variables
+
+The OCPP 2.x device model follows the component/variable structure defined in the OCPP 2.0.1 specification. Variables are queried with `GetVariables` and updated with `SetVariables`. Each entry has a `mutability` of either `ReadOnly` or `ReadWrite`. `ReadWrite` variables can be updated via `SetVariables` and some trigger immediate side effects.
+
+### ChargingStation Component
+
+Identity variables that mirror the `bootNotification` config. All are `ReadOnly`.
+
+| Variable | Default Value | Mutability | Description |
+|---|---|---|---|
+| `Model` | `Virtual-Emulator-1` | ReadOnly | Charge point model name, sent in `BootNotification`. |
+| `VendorName` | `Elmo` | ReadOnly | Charge point vendor name, sent in `BootNotification`. |
+| `FirmwareVersion` | `1.0.0` | ReadOnly | Current firmware version string. |
+| `SerialNumber` | `elm.001.00` | ReadOnly | Charge point serial number. |
+| `ChargeBoxSerialNumber` | `elm.001.00.01` | ReadOnly | Charge box serial number. |
+
+### OCPPCommCtrlr Component
+
+Controls the OCPP communication layer.
+
+| Variable | Default Value | Mutability | Description |
+|---|---|---|---|
+| `HeartbeatInterval` | `300` | ReadWrite | Heartbeat interval in seconds. Updated automatically from `BootNotification` response. Changing via `SetVariables` **immediately restarts the heartbeat timer**. |
+| `MessageTimeout` | `60` | ReadWrite | Timeout in seconds for waiting for a CSMS response to a call. |
+| `RetryBackOffRepeatTimes` | `3` | ReadWrite | Number of retry attempts before giving up on a failed call. |
+| `WebSocketPingInterval` | `600` | ReadWrite | WebSocket keep-alive ping interval in seconds. |
+
+### AuthCtrlr Component
+
+Controls authorization behaviour.
+
+| Variable | Default Value | Mutability | Description |
+|---|---|---|---|
+| `AuthorizeRemoteStart` | `false` | ReadWrite | Whether to send an `Authorize` request before processing a `RemoteStartTransaction`. |
+| `LocalAuthorizeOffline` | `false` | ReadWrite | Whether to accept locally cached tokens when the CSMS is unreachable. |
+| `LocalPreAuthorize` | `false` | ReadWrite | Whether to pre-authorize against the local list before contacting the CSMS. |
+
+### TxCtrlr Component
+
+Controls transaction lifecycle behaviour.
+
+| Variable | Default Value | Mutability | Description |
+|---|---|---|---|
+| `EVConnectionTimeOut` | `60` | ReadWrite | Seconds to wait for EV connection after a transaction starts before timing out. |
+| `StopTxOnEVSideDisconnect` | `true` | ReadWrite | Automatically stop the transaction when the EV side disconnects. |
+| `StopTxOnInvalidId` | `true` | ReadWrite | Stop the transaction if the idTag becomes invalid during a session. |
+
+### SampledDataCtrlr Component
+
+Controls how frequently meter values are sampled and reported.
+
+| Variable | Default Value | Mutability | Description |
+|---|---|---|---|
+| `TxUpdatedInterval` | `60` | ReadWrite | Interval in seconds for sending `TransactionEvent(Updated)` meter values during an active transaction. Maps to `MeterValueSampleInterval` in OCPP 1.6. |
+| `TxEndedInterval` | `60` | ReadWrite | Interval in seconds for sampling meter data to include in the `TransactionEvent(Ended)` message. |
+
+### SecurityCtrlr Component
+
+| Variable | Default Value | Mutability | Description |
+|---|---|---|---|
+| `BasicAuthPassword` | `""` | ReadWrite | Password used for HTTP Basic Auth when `SecurityProfile` is `1`. Corresponds to `basicAuthPassword` in the connection config. |
+
+---
+
+## Editing Configuration Keys
+
+<Tabs>
+  <Tab title="OCPP 1.6">
+    1. Open the **Config** panel in the simulator UI.
+    2. Select the **Config** tab.
+    3. Find the key you want to change in the grouped key list.
+    4. Click the value field and type a new value — changes are applied to the in-memory `stationConfig` immediately.
+
+    Writable keys can also be updated remotely by the CSMS using `ChangeConfiguration`. The simulator returns `{ status: "Accepted" }` and applies the new value immediately. Read-only keys return `{ status: "Rejected" }`.
+
+    <Warning>
+      Changing `HeartbeatInterval` via either the UI or `ChangeConfiguration` **immediately restarts** the heartbeat timer with the new interval. You do not need to reconnect.
+    </Warning>
+  </Tab>
+  <Tab title="OCPP 2.0.1 / 2.1">
+    1. Open the **Config** panel in the simulator UI.
+    2. Select the **Config** tab.
+    3. Browse variables by component name (ChargingStation, OCPPCommCtrlr, etc.).
+    4. Click a `ReadWrite` variable's value field to edit it inline.
+
+    `ReadOnly` variables are displayed but cannot be edited from the UI or changed via `SetVariables` (the CSMS receives `attributeStatus: "Rejected"` for those entries).
+
+    Changes made by the CSMS via `SetVariables` are applied immediately to `runtime.deviceModel` and reflected in the UI. If `HeartbeatInterval` is changed, the heartbeat timer restarts without requiring a reconnect.
+  </Tab>
+</Tabs>
+
+<Info>
+  Station configuration is persisted to `localStorage` as part of the charger slot's `config` object. Device model variable values are part of `runtime` state and are **not** persisted — they reset to their defaults when the page is reloaded.
+</Info>

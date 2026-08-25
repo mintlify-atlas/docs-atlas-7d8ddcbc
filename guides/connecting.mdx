@@ -1,0 +1,122 @@
+---
+title: "Connect the Simulator to a CSMS"
+sidebarTitle: "Connecting"
+description: "Configure CSMS WebSocket URL, Charge Point ID, OCPP version, security profile, and connector count in the OCPP WS Simulator."
+---
+
+Every simulated charge point needs a CSMS to talk to. Before you click **Connect**, spend a moment in the **Config panel** to set the endpoint URL, pick an OCPP version, and optionally enable Basic Auth. Getting these details right means the first `BootNotification` succeeds and you land straight in a working session.
+
+## Opening the Config Panel
+
+Click the **⚙ Settings** icon in the top-left of the header, or click the endpoint chip that shows the current CSMS URL. The panel slides open and defaults to the **Connect** tab.
+
+---
+
+## Connection Tab Fields
+
+### WebSocket Endpoint
+
+<CardGroup cols={2}>
+  <Card title="CSMS URL" icon="globe">
+    The root WebSocket URL of your CSMS — for example `ws://localhost:9000`. The simulator appends the Charge Point ID as a path segment automatically, so the actual connection target becomes `ws://localhost:9000/CP-001`.
+  </Card>
+  <Card title="Charge Point ID" icon="hash">
+    The identity string sent in `BootNotification` and appended to the URL path. Defaults to `CP-001` for the first charger tab. Each additional tab increments the suffix (`CP-002`, `CP-003`, …).
+  </Card>
+</CardGroup>
+
+### OCPP Version
+
+Select one of the three supported sub-protocols from the **OCPP Version** dropdown:
+
+| Value | WebSocket sub-protocol |
+|-------|------------------------|
+| `ocpp1.6` | OCPP 1.6J |
+| `ocpp2.0.1` | OCPP 2.0.1 |
+| `ocpp2.1` | OCPP 2.1 |
+
+<Warning>
+  The OCPP version dropdown is **disabled while connected**. Disconnect first, change the version, then reconnect.
+</Warning>
+
+### Additional Identity Fields
+
+| Field | Purpose |
+|-------|---------|
+| **Default RFID Tag** | Pre-fills the `idTag` field in every Authorize and transaction action. Default value: `DEADBEEF`. |
+| **Number of Connectors** | `1` or `2`. Controls how many connector panels are rendered and how many `StatusNotification` messages are sent after `BootNotification`. Also locked while connected. |
+
+---
+
+## Security Profile
+
+<Note>
+  The browser-based simulator supports **Profile 0** (plain WebSocket) and **Profile 1** (HTTP Basic Auth). Profiles 2 and 3 require mutual TLS and are not available in a browser context.
+</Note>
+
+### Profile 0 — No Security
+
+The default. The simulator connects with a plain `ws://` or `wss://` WebSocket. No credentials are sent.
+
+### Profile 1 — Basic Auth
+
+When you select **1 — Basic Auth (password in URL)**, a **Basic Auth Password** input appears. The password is embedded in the WebSocket URL in the standard `wss://:<password>@host/path` form before the connection is established.
+
+```
+wss://:mysecretpassword@csms.example.com/CP-001
+```
+
+The password field is also hidden while the charger is connected — disconnect before changing it.
+
+---
+
+## Connecting
+
+<Steps>
+  <Step title="Fill in the Connection tab">
+    Set **CSMS URL**, **Charge Point ID**, **OCPP Version**, and optional **Default RFID Tag** / **Number of Connectors**. If your CSMS requires Basic Auth, select Profile 1 and enter the password.
+  </Step>
+  <Step title="Click Connect in the header">
+    Press the green **Connect** button in the top-right header controls. The status indicator immediately changes to **connecting**.
+  </Step>
+  <Step title="WebSocket handshake">
+    The simulator opens a WebSocket to `<CSMS URL>/<Charge Point ID>` and negotiates the OCPP sub-protocol. The log panel shows a `System / Connecting` entry with the full URL.
+  </Step>
+  <Step title="BootNotification sent automatically">
+    As soon as the `open` event fires, the simulator sends a `BootNotification` using the hardware identity fields from the **Vendor** tab (vendor, model, serial numbers, firmware version).
+  </Step>
+  <Step title="CSMS accepts and heartbeat starts">
+    When the CSMS replies with `status: "Accepted"`, the simulator:
+    - Starts a heartbeat timer using the `interval` from the `BootNotificationConf` response (falls back to 300 s if omitted).
+    - Sends a `StatusNotification` for each configured connector with status `Available`.
+    - Sets the header status chip to the green **connected** state.
+  </Step>
+</Steps>
+
+---
+
+## Connection Status Indicators
+
+The header chip reflects the live connection state at all times:
+
+| State | Meaning |
+|-------|---------|
+| **disconnected** | No active WebSocket. Charger is idle. |
+| **connecting** | Handshake in progress. Connect button shows a spinner. |
+| **connected** | WebSocket open and `BootNotification` accepted. |
+| **faulted** | WebSocket error event received. Check the log for the error message. |
+
+---
+
+## Reconnect Behavior
+
+If the WebSocket drops unexpectedly, the simulator automatically retries the connection. It will attempt up to **5 reconnect attempts** with an incremental back-off delay. Each attempt is logged as a `System / Reconnecting` entry. After 5 failures the status transitions to **disconnected** and no further automatic attempts are made — click **Connect** manually to retry.
+
+---
+
+## Quick Header Actions
+
+When connected, two additional buttons appear in the header alongside the **Disconnect** button:
+
+- **Boot** — Re-sends `BootNotification` on demand (useful for testing how the CSMS handles a duplicate boot).
+- **Heartbeat** — Sends a `Heartbeat` message immediately, without waiting for the timer.

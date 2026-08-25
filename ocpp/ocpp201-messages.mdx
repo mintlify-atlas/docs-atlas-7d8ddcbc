@@ -1,0 +1,293 @@
+---
+title: "OCPP 2.0.1 and 2.1 Messages Reference"
+sidebarTitle: "OCPP 2.0.1 Messages"
+description: "Complete reference for OCPP 2.0.1 and 2.1 messages in OCPP WS Simulator — BootNotification, TransactionEvent, GetVariables, SetVariables, and all CSMS commands."
+---
+
+When the simulator is set to `ocpp2.0.1` or `ocpp2.1`, both versions share the same `registerHandlers201()` handler set and the same outgoing methods. The key architectural difference from OCPP 1.6 is the shift from a connector-centric model to an **EVSE-centric** model: each charging session is tracked on an EVSE object with its own status, and transactions are reported through the unified `TransactionEvent` message rather than separate `StartTransaction` and `StopTransaction` calls.
+
+## CP → CSMS (Outgoing Messages)
+
+| Action | Trigger | Key Payload Fields |
+|---|---|---|
+| `BootNotification` | Immediately after WebSocket `open` | `reason: "PowerUp"`, `chargingStation: { model, vendorName, serialNumber?, firmwareVersion?, modem? }` |
+| `Heartbeat` | Periodic, every `HeartbeatInterval` seconds | `{}` |
+| `StatusNotification` | After BootNotification accepted; on any EVSE status change | `timestamp`, `connectorStatus`, `evseId`, `connectorId` |
+| `Authorize` | Auth button in the UI | `idToken: { idToken, type: "ISO14443" }` |
+| `TransactionEvent` (Started) | Start transaction button or `RemoteStartTransaction` | `eventType: "Started"`, `seqNo`, `timestamp`, `triggerReason: "Authorized"`, `transactionInfo`, `evse`, `idToken`, `meterValue?` |
+| `TransactionEvent` (Updated) | Periodic meter push during active transaction | `eventType: "Updated"`, `seqNo`, `timestamp`, `triggerReason: "ChargingRateChanged"`, `transactionInfo`, `meterValue` |
+| `TransactionEvent` (Ended) | Stop transaction button or `RemoteStopTransaction` | `eventType: "Ended"`, `seqNo`, `timestamp`, `triggerReason: "Local"`, `transactionInfo`, `meterValue` |
+| `MeterValues` | Periodic (every `TxUpdatedInterval` seconds) and manual Push | `evseId`, `meterValue[sampledValue]` |
+| `DataTransfer` | Vendor tab **Send** button | `vendorId`, `messageId?`, `data?` |
+| `SecurityEventNotification` | Security tab **Send** button | `type`, `timestamp`, `techInfo` |
+| `LogStatusNotification` | Log tab **Send** button | `status`, `requestId?` |
+
+### BootNotification
+
+The OCPP 2.x boot payload wraps identity fields inside a `chargingStation` object:
+
+```json
+{
+  "reason": "PowerUp",
+  "chargingStation": {
+    "model": "Virtual-Emulator-1",
+    "vendorName": "Elmo",
+    "serialNumber": "elm.001.00",
+    "firmwareVersion": "1.0.0",
+    "modem": {
+      "iccid": "...",
+      "imsi": "..."
+    }
+  }
+}
+```
+
+`modem` is omitted when both `iccid` and `imsi` are empty strings. On an `Accepted` response:
+
+1. The `HeartbeatInterval` device model variable (`OCPPCommCtrlr` component) is updated with the `interval` from the response.
+2. The heartbeat timer is (re)started.
+3. A `StatusNotification` is sent for every connector on every EVSE in `runtime.evse`.
+
+### TransactionEvent
+
+All three transaction lifecycle events (`Started`, `Updated`, `Ended`) use the same `TransactionEvent` action. The `seqNo` field is a monotonically increasing counter per charger slot, incremented via `bumpTransactionSeq()`. The `transactionInfo.transactionId` is a string representation of the internal numeric transaction ID.
+
+```json
+{
+  "eventType": "Started",
+  "seqNo": 1,
+  "timestamp": "2024-01-15T10:00:00.000Z",
+  "triggerReason": "Authorized",
+  "transactionInfo": {
+    "transactionId": "1705312800000",
+    "chargingState": "Charging"
+  },
+  "evse": { "id": 1, "connectorId": 1 },
+  "idToken": { "idToken": "DEADBEEF", "type": "ISO14443" }
+}
+```
+
+For `"Ended"` events, `chargingState` is `"SuspendedEVSE"` and the final `currentMeterValue` is included as a `meterValue` array.
+
+---
+
+## CSMS → CP (Incoming Handlers)
+
+<Accordion title="Reset">
+**Payload:** `{ type: "Immediate" | "OnIdle" }`
+
+- Always returns `{ status: "Accepted" }`.
+- If `type === "Immediate"`: disconnects after 300 ms, then reconnects after a further 1 500 ms.
+- `"OnIdle"` resets are acknowledged but do not trigger a reconnect in the current simulation.
+</Accordion>
+
+<Accordion title="ChangeAvailability">
+**Payload:** `{ evseId?: number, operationalStatus: "Operative" | "Inoperative" }`
+
+- Maps `"Operative"` → `"Available"` and `"Inoperative"` → `"Unavailable"`.
+- If `evseId === 0` or `evseId` is omitted, applies the new status to **all** EVSEs in `runtime.evse` via `updateEVSE`.
+- Otherwise applies only to the specified EVSE.
+- Returns `{ status: "Accepted" }`.
+</Accordion>
+
+<Accordion title="GetVariables">
+**Payload:** `{ getVariableData: [{ component: { name }, variable: { name }, attributeType? }] }`
+
+Queries the `runtime.deviceModel` array for each requested component+variable pair:
+
+- `attributeStatus: "Accepted"` + `attributeValue` if the variable is found.
+- `attributeStatus: "UnknownVariable"` if the component+variable combination does not exist in the device model.
+
+```json
+{
+  "getVariableResult": [
+    {
+      "component": { "name": "OCPPCommCtrlr" },
+      "variable": { "name": "HeartbeatInterval" },
+      "attributeType": "Actual",
+      "attributeStatus": "Accepted",
+      "attributeValue": "300"
+    }
+  ]
+}
+```
+</Accordion>
+
+<Accordion title="SetVariables">
+**Payload:** `{ setVariableData: [{ component: { name }, variable: { name }, attributeValue }] }`
+
+For each entry:
+- Returns `attributeStatus: "Rejected"` if the variable's `mutability` is `"ReadOnly"`.
+- Otherwise calls `setDeviceVariable` to update the value and returns `attributeStatus: "Accepted"`.
+- **Reactivity engine:** If the variable name is `"HeartbeatInterval"` (on any component, or specifically `OCPPCommCtrlr`), the heartbeat timer is restarted immediately with the new interval in seconds.
+</Accordion>
+
+<Accordion title="TriggerMessage">
+**Payload:** `{ requestedMessage: string, evse?: { id: number } }`
+
+Uses `evse.id` (defaulting to `1`) to identify the target EVSE. Dispatches the message after 300 ms:
+
+| `requestedMessage` | Action taken |
+|---|---|
+| `"Heartbeat"` | Sends a `Heartbeat` call |
+| `"BootNotification"` | Re-sends `sendBootNotification201()` |
+| `"StatusNotification"` | Sends `StatusNotification` for the EVSE with its current status |
+| `"MeterValues"` | Sends `MeterValues` for the EVSE |
+
+Returns `{ status: "Accepted" }`.
+</Accordion>
+
+<Accordion title="RemoteStartTransaction">
+**Payload:** `{ evseId?: number, idToken: { idToken: string, type: string } }`
+
+- Returns `{ status: "Rejected" }` if the EVSE already has an active transaction.
+- Returns `{ status: "Accepted" }` and calls `startTransaction201(evseId, idToken.idToken)` after 500 ms.
+
+`startTransaction201` sets the EVSE status to `"Occupied"`, sends `StatusNotification("Occupied")`, sends `TransactionEvent("Started")`, then starts the meter value timer using `TxUpdatedInterval`.
+</Accordion>
+
+<Accordion title="RemoteStopTransaction">
+**Payload:** `{ transactionId: string }`
+
+- Searches all connectors for one whose `transactionId` (cast to string) matches the provided value.
+- Returns `{ status: "Rejected" }` if not found.
+- Returns `{ status: "Accepted" }` and calls `stopTransaction201(evseId, "Remote")` after 500 ms.
+
+`stopTransaction201` sends `TransactionEvent("Ended")` with the final meter value, clears the meter timer, resets the EVSE status to `"Available"`, and sends `StatusNotification("Available")`.
+</Accordion>
+
+<Accordion title="ClearCache">
+**Payload:** `{}`
+
+Returns `{ status: "Accepted" }`. No internal cache state is modified.
+</Accordion>
+
+<Accordion title="SetChargingProfile">
+**Payload:** `{ evseId: number, chargingProfile: object }`
+
+Logs the request and returns `{ status: "Accepted" }`. Full charging profile scheduling is not simulated in OCPP 2.x mode (unlike OCPP 1.6 which stores profiles per connector).
+</Accordion>
+
+<Accordion title="ClearChargingProfile">
+**Payload:** `{ chargingProfileId?: number, chargingProfileCriteria?: object }`
+
+Returns `{ status: "Accepted" }`.
+</Accordion>
+
+<Accordion title="GetChargingProfiles">
+**Payload:** `{ requestId: number, chargingProfile: object }`
+
+Returns `{ status: "NoProfiles" }` — no profiles are stored in 2.x mode.
+</Accordion>
+
+<Accordion title="ReserveNow">
+**Payload:** `{ id: number, evseId?: number, idToken: { idToken, type }, expiryDateTime: string }`
+
+- Targets `evseId` (defaulting to `1`) and sets EVSE status to `"Reserved"` via `updateEVSE`.
+- Returns `{ status: "Accepted" }`.
+
+<Note>
+  OCPP 2.x `ReserveNow` does not set up an auto-expiry timer in the current simulation. The reservation must be cancelled explicitly via `CancelReservation`.
+</Note>
+</Accordion>
+
+<Accordion title="CancelReservation">
+**Payload:** `{ reservationId: number }`
+
+Returns `{ status: "Accepted" }`. The corresponding EVSE reservation state is not automatically cleared — pair with a `ChangeAvailability` to restore the status.
+</Accordion>
+
+<Accordion title="SendLocalList">
+**Payload:** `{ versionNumber: number, localAuthorizationList?: [{ idToken: { idToken }, idTokenInfo?: { status } }], updateType: string }`
+
+Maps the OCPP 2.x `idToken`/`idTokenInfo` format to the internal `idTag`/`idTagInfo` format used by the local auth list, then calls `setLocalAuthList`. Returns `{ status: "Accepted" }`.
+</Accordion>
+
+<Accordion title="GetLocalListVersion">
+**Payload:** `{}`
+
+Returns `{ versionNumber: <number> }` with the current `localAuthListVersion` from runtime state.
+</Accordion>
+
+<Accordion title="UnlockConnector">
+**Payload:** `{ evseId: number, connectorId: number }`
+
+Logs the payload and returns `{ status: "Unlocked" }`. No connector state is modified in the current 2.x simulation.
+</Accordion>
+
+<Accordion title="DataTransfer (CSMS → CP)">
+**Payload:** `{ vendorId: string, messageId?: string, data?: string }`
+
+Returns `{ status: "Accepted" }`. No payload processing is performed.
+</Accordion>
+
+<Accordion title="GetLog">
+**Payload:** `{ logType: string, requestId: number, log: { remoteLocation: string } }`
+
+Returns `{ status: "Accepted", filename: "emulator-log.txt" }`. No log upload simulation is triggered in 2.x mode (unlike OCPP 1.6 which starts the diagnostics upload timer).
+</Accordion>
+
+<Accordion title="InstallCertificate">
+**Payload:** `{ certificateType: string, certificate: string }`
+
+Returns `{ status: "Accepted" }`. Certificate storage is simulated only.
+</Accordion>
+
+<Accordion title="DeleteCertificate">
+**Payload:** `{ certificateHashData: object }`
+
+Returns `{ status: "Accepted" }`.
+</Accordion>
+
+<Accordion title="GetInstalledCertificateIds">
+**Payload:** `{ certificateType: string[] }`
+
+Returns `{ status: "Accepted", certificateHashDataChain: [] }`.
+</Accordion>
+
+<Accordion title="CertificateSigned">
+**Payload:** `{ certificateChain: string, certificateType?: string }`
+
+Returns `{ status: "Accepted" }`.
+</Accordion>
+
+<Accordion title="CostUpdated">
+**Payload:** `{ totalCost: number, transactionId: string }`
+
+Stores the cost information on the charger's runtime state via `setCostInfo`:
+
+```json
+{ "totalCost": 4.50, "currency": "USD", "message": "Session cost updated" }
+```
+
+The cost panel in the connector UI reads from this runtime field and displays it live. Returns `{}` (empty object — no `status` field in the response per the OCPP 2.x spec).
+</Accordion>
+
+<Accordion title="DisplayMessage">
+**Payload:** `{ id: number, priority: string, message: { content: string, ... } }`
+
+Calls `addDisplayMessage` to push a message object onto the charger's `displayMessages` array (capped at the last 10 messages):
+
+```json
+{
+  "id": 42,
+  "priority": "Normal",
+  "message": "Charging session started",
+  "timestamp": 1705312800000
+}
+```
+
+The message appears in the connector panel UI. Returns `{ status: "Accepted" }`.
+</Accordion>
+
+<Accordion title="ClearDisplayMessage">
+**Payload:** `{ id: number }`
+
+Calls `clearDisplayMessage(id)` to remove the message with the matching `id` from `displayMessages`. Returns `{ status: "Accepted" }`.
+</Accordion>
+
+---
+
+<Tip>
+  The OCPP 2.x `TransactionEvent` sequence number (`seqNo`) is maintained per charger slot and increments with every `Started`, `Updated`, and `Ended` event. It resets to `0` when the browser tab is closed or when a new charger slot is added, since runtime state is not persisted to `localStorage`.
+</Tip>

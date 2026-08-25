@@ -1,0 +1,148 @@
+---
+title: "Automate Charge Sequences with Scenario Macros"
+sidebarTitle: "Scenario Macros"
+description: "Run pre-built OCPP scenario macros — Full Charge Cycle, Auth Failure, Fault Recovery — to automate multi-step charge point testing on one or all chargers."
+---
+
+Scenario macros let you replay realistic, multi-step OCPP sequences at the click of a button. Instead of manually triggering each call in the right order, you pick a pre-built script and the emulator executes every step — including timed delays — so your CSMS can be tested against a deterministic sequence of events. You can run a macro against the currently active charger or broadcast it across every connected charger simultaneously for load-style regression tests.
+
+## Pre-built macros
+
+Three macros ship out of the box. Each macro's steps use the RFID tag configured in **Connect → Default RFID Tag** (default: `DEADBEEF`).
+
+<Tabs>
+  <Tab title="Full Charge Cycle">
+    Simulates a complete, happy-path charging session from plug-in to unplug.
+
+    | # | Action | Params | Delay before step |
+    |---|---|---|---|
+    | 1 | `plugIn` | — | 500 ms |
+    | 2 | `authorize` | `{ idTag: <rfidTag> }` | 1 500 ms |
+    | 3 | `startTransaction` | `{ idTag: <rfidTag> }` | 1 500 ms |
+    | 4 | `sendMeterValues` | — | 3 000 ms |
+    | 5 | `sendMeterValues` | — | 3 000 ms |
+    | 6 | `stopTransaction` | — | 1 500 ms |
+    | 7 | `unplug` | — | 1 000 ms |
+
+    Total minimum elapsed time: ~13 500 ms.
+  </Tab>
+  <Tab title="Auth Failure & Unplug">
+    Verifies that your CSMS handles a rejected RFID tag gracefully — the session never starts and the cable is unplugged.
+
+    | # | Action | Params | Delay before step |
+    |---|---|---|---|
+    | 1 | `plugIn` | — | 500 ms |
+    | 2 | `authorize` | `{ idTag: "INVALID_TAG" }` | 2 000 ms |
+    | 3 | `unplug` | — | 1 000 ms |
+
+    <Note>
+      `INVALID_TAG` is a sentinel value. Authorization failure for this tag does **not** abort the macro — the sequence continues to the `unplug` step regardless of the CSMS response. For all other tags a `Rejected` response from the CSMS does abort the macro.
+    </Note>
+  </Tab>
+  <Tab title="Fault Recovery">
+    Trips a hardware fault, pauses to let your CSMS react, then restores the connector to `Available`.
+
+    | # | Action | Params | Delay before step |
+    |---|---|---|---|
+    | 1 | `triggerFault` | `{ errorCode: "GroundFailure" }` | 1 000 ms |
+    | 2 | `wait` | — | 5 000 ms |
+    | 3 | `sendStatus` | `{ status: "Available" }` | 500 ms |
+  </Tab>
+</Tabs>
+
+---
+
+## Running a macro
+
+<Steps>
+  <Step title="Open the Macro tab">
+    In the Config panel, click the **Macro** tab (the film-strip icon labelled **Macro**).
+  </Step>
+  <Step title="Select a macro">
+    Use the dropdown to pick **Full Charge Cycle**, **Auth Failure & Unplug**, or **Fault Recovery**. The step list below the dropdown updates immediately to show all steps with their action names, parameters, and delay values.
+  </Step>
+  <Step title="Run it">
+    <CardGroup cols={2}>
+      <Card title="Run Macro" icon="play">
+        Runs the selected macro on the **active charger tab** only. Calls `getService(id).runScenario(macroName, steps)`.
+      </Card>
+      <Card title="Run on All" icon="layer-group">
+        Runs the same macro index on **every charger that is currently connected**, each using its own RFID tag. All chargers run concurrently.
+      </Card>
+    </CardGroup>
+  </Step>
+  <Step title="Watch progress">
+    While a macro is running:
+    - The **currently executing step** is highlighted in indigo
+    - **Completed steps** are shown in green
+    - The **Run Macro** and **Run on All** buttons are replaced by **Stop** and **Stop All**
+  </Step>
+</Steps>
+
+---
+
+## Stopping a macro
+
+| Button | Effect |
+|---|---|
+| **Stop** | Aborts the scenario on the active charger. Sets `scenarioState.running = false`; any in-flight delay completes but no further steps execute. |
+| **Stop All** | Calls `setScenarioState(id, { running: false })` for every charger slot in the store, aborting all concurrent runs immediately. |
+
+---
+
+## Step action reference
+
+Each step in a macro has three fields: `action`, optional `params`, and `delayMs`. The delay is applied **before** the action executes.
+
+<AccordionGroup>
+  <Accordion title="plugIn">
+    Marks the cable as plugged in and sends a StatusNotification:
+    - **OCPP 1.6**: `StatusNotification { status: "Preparing" }`
+    - **OCPP 2.x**: `StatusNotification { connectorStatus: "Occupied" }`
+
+    Sets `cablePluggedIn: true` on the connector in the store.
+  </Accordion>
+  <Accordion title="authorize">
+    Sends an `Authorize` request with `params.idTag`.
+
+    - **OCPP 1.6**: `Authorize { idTag }`
+    - **OCPP 2.x**: `Authorize { idToken: { idToken, type: "ISO14443" } }`
+
+    If the CSMS responds with anything other than `Accepted`, the macro throws a `ScenarioError` and continues to the next step — **unless** `idTag` is `"INVALID_TAG"`, in which case failure is expected and the macro proceeds normally.
+  </Accordion>
+  <Accordion title="startTransaction">
+    Sends `StartTransaction` (OCPP 1.6) or `TransactionEvent { eventType: "Started" }` (OCPP 2.x) with `params.idTag`.
+
+    If the transaction is not confirmed as started in the store after the call, a `ScenarioError` is logged and the step is skipped.
+  </Accordion>
+  <Accordion title="sendMeterValues">
+    Calls `sendMeterValues(connectorId)`. Sends the current `currentMeterValue` and all enabled measurands (Energy, Power, SoC, Voltage, Current, Temperature, Frequency) based on the Simulation tab settings.
+  </Accordion>
+  <Accordion title="stopTransaction">
+    Sends `StopTransaction` (OCPP 1.6) or `TransactionEvent { eventType: "Ended" }` (OCPP 2.x). Clears `inTransaction` and `transactionId` in the store.
+  </Accordion>
+  <Accordion title="unplug">
+    Marks the cable as unplugged and sends a StatusNotification:
+    - **OCPP 1.6**: `StatusNotification { status: "Available" }`
+    - **OCPP 2.x**: `StatusNotification { connectorStatus: "Available" }`
+
+    Sets `cablePluggedIn: false` on the connector.
+  </Accordion>
+  <Accordion title="sendStatus">
+    Sends a StatusNotification with an arbitrary status from `params.status`. Useful for recovering a connector after a fault step.
+
+    Example: `{ status: "Available" }`
+  </Accordion>
+  <Accordion title="triggerFault">
+    Sends a Faulted StatusNotification with the error code from `params.errorCode`:
+    - **OCPP 1.6**: `StatusNotification { status: "Faulted", errorCode: <code> }`
+    - **OCPP 2.x**: `StatusNotification { connectorStatus: "Faulted" }`
+  </Accordion>
+  <Accordion title="wait">
+    Pure pause — no OCPP message is sent. The step's `delayMs` value controls the wait duration.
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  Before every step the emulator checks `runtime.status`. If the WebSocket connection has dropped, the step logs a `ScenarioError` (with the disconnection reason) and execution continues to the next step rather than hanging indefinitely.
+</Note>

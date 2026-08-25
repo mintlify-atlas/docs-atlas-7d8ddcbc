@@ -1,0 +1,70 @@
+---
+title: "Environment Variables Reference for OCPP WS Simulator"
+sidebarTitle: "Environment Variables"
+description: "All environment variables for OCPP WS Simulator — auth gate toggle, credentials, and runtime configuration for local and production deployments."
+---
+
+The OCPP WS Simulator uses a small set of environment variables to control whether the built-in authentication gate is active, and to supply the credentials it validates against. Before starting the server for the first time, copy the example file into place so Next.js can pick it up.
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` to suit your deployment — the defaults in `.env.example` are for quick local testing only and should never be used in a shared or public environment.
+
+## All Variables
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `NEXT_PUBLIC_ALLOW_AUTH` | No | `"true"` | Controls whether the browser-side login screen is shown. Set to `"false"` or remove to disable the auth gate entirely. |
+| `ALLOW_AUTH` | No | `"true"` | Server-side auth enforcement. Must match `NEXT_PUBLIC_ALLOW_AUTH`. When `"true"`, all API routes check credentials before granting access. |
+| `MASTER_USERNAME` | When auth enabled | — | The username accepted on the login screen. |
+| `MASTER_PASSWORD` | When auth enabled | — | The password accepted on the login screen. |
+
+## Default `.env.example`
+
+The repository ships with the following example file, which you can use as a starting point:
+
+```env
+NEXT_PUBLIC_ALLOW_AUTH="true"
+ALLOW_AUTH="true"
+MASTER_USERNAME="TESTING@2001"
+MASTER_PASSWORD="TESTING"
+```
+
+<Warning>
+The credentials in `.env.example` are for local development only. Replace `MASTER_USERNAME` and `MASTER_PASSWORD` with strong values before deploying to any shared or internet-facing environment.
+</Warning>
+
+## Disabling Auth for Local Development
+
+If you are the only person using a local instance, you can skip the login screen entirely by setting both auth variables to `"false"`:
+
+```env
+NEXT_PUBLIC_ALLOW_AUTH="false"
+ALLOW_AUTH="false"
+```
+
+When both are `"false"`, the `AuthGate` component passes through immediately on the client side, and the `/api/auth/check` endpoint returns `{ ok: true }` without inspecting any cookie. You do not need to set `MASTER_USERNAME` or `MASTER_PASSWORD` in this case.
+
+## The `NEXT_PUBLIC_` Prefix Explained
+
+Next.js only embeds environment variables in the browser bundle when their name starts with `NEXT_PUBLIC_`. This means:
+
+- **`NEXT_PUBLIC_ALLOW_AUTH`** is read by the `AuthGate` React component running in the browser to decide whether to render the login form at all.
+- **`ALLOW_AUTH`** is read exclusively on the server inside the Next.js API routes (`/api/auth` and `/api/auth/check`) to enforce the same policy server-side.
+
+Both variables must be set to the same value. Setting only one will create a mismatch — for example, the UI may skip the login form while the API still rejects unauthenticated requests.
+
+<Note>
+`NEXT_PUBLIC_ALLOW_AUTH` is baked into the JavaScript bundle at **build time**. If you change it after building, you must rebuild the application for the change to take effect on the client side.
+</Note>
+
+## Security Considerations
+
+- Add `.env` to your `.gitignore` — it already is by default in this project.
+- Never commit a `.env` file containing real credentials to version control.
+- Rotate `MASTER_PASSWORD` if it is ever exposed in logs, error messages, or a public repository.
+- For high-security environments, consider placing the simulator behind a reverse proxy with SSO rather than relying solely on the built-in auth gate.
+
+For a full explanation of how the auth gate works at runtime, see the [Auth Gate](/deployment/auth-gate) page.

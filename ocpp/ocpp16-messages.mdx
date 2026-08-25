@@ -1,0 +1,319 @@
+---
+title: "OCPP 1.6J Messages: CP→CSMS and CSMS→CP Reference"
+sidebarTitle: "OCPP 1.6 Messages"
+description: "Complete reference for all OCPP 1.6J messages sent and handled by OCPP WS Simulator — BootNotification, StartTransaction, MeterValues, and all CSMS-initiated commands."
+---
+
+When the simulator is configured for `ocpp1.6`, the `OCPPService` class registers a dedicated set of incoming handlers via `registerHandlers16()` and exposes outgoing call methods for every action defined in the Core, Reservation, SmartCharging, RemoteTrigger, and LocalAuthListManagement feature profiles. This page documents every message in both directions — what triggers it, what fields it carries, and (for incoming handlers) exactly what the simulator does in response.
+
+## CP → CSMS (Outgoing Messages)
+
+These messages are initiated by the simulator itself — either automatically as part of the connection lifecycle or in response to user actions in the UI.
+
+| Action | Trigger | Key Payload Fields |
+|---|---|---|
+| `BootNotification` | Immediately after WebSocket `open` | `chargePointVendor`, `chargePointModel`, `chargePointSerialNumber`, `chargeBoxSerialNumber`, `firmwareVersion`, `iccid`, `imsi`, `meterType`, `meterSerialNumber` |
+| `Heartbeat` | Periodic, every `HeartbeatInterval` seconds | `{}` (empty object) |
+| `StatusNotification` | After BootNotification accepted; on any connector status change | `connectorId`, `status`, `errorCode` (default `"NoError"`), `timestamp` |
+| `Authorize` | Before `StartTransaction` (called automatically) | `idTag` |
+| `StartTransaction` | Start Tx button or `RemoteStartTransaction` | `connectorId`, `idTag`, `meterStart`, `timestamp` |
+| `StopTransaction` | Stop Tx button, `RemoteStopTransaction`, or auto-charge completion | `transactionId`, `idTag`, `meterStop`, `timestamp`, `reason` |
+| `MeterValues` | Periodic (every `MeterValueSampleInterval` seconds) and manual **Push** button | `connectorId`, `transactionId`, `meterValue[sampledValue]` |
+| `DiagnosticsStatusNotification` | During and after `GetDiagnostics` simulation | `status`: `"Uploading"` → `"Uploaded"` or `"UploadFailed"` |
+| `FirmwareStatusNotification` | During `UpdateFirmware` simulation; also via `TriggerMessage` | `status`: `"Downloading"` → `"Downloaded"` → `"Installing"` → `"Installed"` |
+| `DataTransfer` | Vendor tab **Send** button | `vendorId`, `messageId`?, `data`? |
+| `SecurityEventNotification` | Security tab **Send** button | `type`, `timestamp`, `techInfo` |
+| `LogStatusNotification` | Log tab **Send** button | `status`, `requestId`? |
+
+### BootNotification
+
+The boot payload is drawn directly from the `bootNotification` config object. Example:
+
+```json
+{
+  "chargePointVendor": "Elmo",
+  "chargePointModel": "Virtual-Emulator-1",
+  "chargePointSerialNumber": "elm.001.00",
+  "chargeBoxSerialNumber": "elm.001.00.01",
+  "firmwareVersion": "1.0.0",
+  "meterType": "ELM NQC-ACDC",
+  "meterSerialNumber": "elm.001.00.01"
+}
+```
+
+On an `Accepted` response, the simulator:
+1. Updates the `HeartbeatInterval` station config key with the `interval` from the response (defaulting to `300` if absent).
+2. Starts the heartbeat timer.
+3. Sends a `StatusNotification` for every connector (1 through `numberOfConnectors`) with status `Available`.
+
+### MeterValues — Sampled Values
+
+The `sampledValue` array within each `meterValue` is built from the active measurands in the simulation config. Enabled measurands and their OCPP names:
+
+| Measurand toggle | OCPP measurand name | Unit |
+|---|---|---|
+| Energy | `Energy.Active.Import.Register` | `Wh` |
+| Power | `Power.Active.Import` | `W` |
+| Voltage | `Voltage` | `V` (per phase if three-phase enabled) |
+| Current | `Current.Import` | `A` (per phase if three-phase enabled) |
+| SoC | `SoC` | `Percent` (location: `EV`) |
+| Temperature | `Temperature` | `Celsius` (location: `Body`) |
+| Frequency | `Frequency` | `Hz` |
+
+<Tip>
+  Three-phase mode adds `L1`, `L2`, and `L3` phase fields to Voltage and Current sampled values. The `ConnectorPhaseRotation` config key is derived automatically from the three-phase setting.
+</Tip>
+
+---
+
+## CSMS → CP (Incoming Handlers)
+
+Every handler registered in `registerHandlers16()` logs the incoming message and returns a synchronous response. Where the simulator performs a delayed action (e.g. starting a transaction 500 ms later), the acknowledgement response is returned immediately.
+
+<Accordion title="Reset">
+**Payload:** `{ type: "Soft" | "Hard" }`
+
+- Always returns `{ status: "Accepted" }`.
+- If `type === "Hard"`: after 300 ms the simulator calls `disconnect()`, then after a further 1 500 ms calls `connect()` again — simulating a full hardware reboot cycle.
+- `"Soft"` resets are acknowledged but do not trigger a reconnect.
+</Accordion>
+
+<Accordion title="RemoteStartTransaction">
+**Payload:** `{ connectorId?: number, idTag: string }`
+
+- Uses connector 1 if `connectorId` is omitted.
+- Returns `{ status: "Rejected" }` immediately if the specified connector already has an active transaction.
+- Otherwise returns `{ status: "Accepted" }` and schedules `startTransaction(connectorId, idTag)` after 500 ms. The start flow sends `Authorize` first, then `StartTransaction` on acceptance, and begins the meter value interval timer.
+</Accordion>
+
+<Accordion title="RemoteStopTransaction">
+**Payload:** `{ transactionId: number }`
+
+- Scans all connectors (1 through `numberOfConnectors`) for a matching `transactionId`.
+- Returns `{ status: "Rejected" }` if no connector has that transaction ID.
+- Otherwise returns `{ status: "Accepted" }` and calls `stopTransaction(connectorId)` after 500 ms. The stop flow sends a final `MeterValues`, then `StopTransaction`, then a `StatusNotification` back to `Available`.
+</Accordion>
+
+<Accordion title="TriggerMessage">
+**Payload:** `{ requestedMessage: string, connectorId?: number }`
+
+Returns `{ status: "Accepted" }` and dispatches the requested message after 200 ms:
+
+| `requestedMessage` | Action taken |
+|---|---|
+| `"Heartbeat"` | Sends a `Heartbeat` call |
+| `"BootNotification"` | Re-sends `BootNotification` |
+| `"StatusNotification"` | Sends `StatusNotification` for the connector with its current status |
+| `"MeterValues"` | Sends `MeterValues` for the connector — returns `Rejected` if no active transaction |
+| `"DiagnosticsStatusNotification"` | Sends `DiagnosticsStatusNotification` with `"Uploading"` if currently uploading, else `"Idle"` |
+| `"FirmwareStatusNotification"` | Sends `FirmwareStatusNotification` with the current `simulation.firmwareStatus` value |
+</Accordion>
+
+<Accordion title="GetConfiguration">
+**Payload:** `{ key?: string[] }`
+
+- If `key` is omitted or empty, returns the full `stationConfig` array.
+- If `key` is provided, returns only the matching `StationConfigKey` entries in `configurationKey` and lists any unrecognised key names in `unknownKey`.
+
+```json
+{
+  "configurationKey": [
+    { "key": "HeartbeatInterval", "readonly": false, "value": "300" }
+  ],
+  "unknownKey": []
+}
+```
+</Accordion>
+
+<Accordion title="ChangeConfiguration">
+**Payload:** `{ key: string, value: string }`
+
+- Returns `{ status: "NotSupported" }` if the key does not exist in `stationConfig`.
+- Returns `{ status: "Rejected" }` if the key's `readonly` flag is `true`.
+- Otherwise calls `updateStationConfigKey` and returns `{ status: "Accepted" }`.
+- **Reactivity engine:** If `key === "HeartbeatInterval"`, the heartbeat timer is restarted immediately with the new interval in seconds — no reconnect needed.
+</Accordion>
+
+<Accordion title="UnlockConnector">
+**Payload:** `{ connectorId: number }`
+
+- Returns `{ status: "NotSupported" }` if the connector does not exist.
+- Sets the connector's `cableLocked` and `cablePluggedIn` to `false` and `unlockStatus` to `"Unlocked"`.
+- If there is an active transaction on that connector, sets `stopReason` to `"EVDisconnected"` and calls `stopTransaction()`.
+- Sends a `StatusNotification` with status `Available`.
+- Returns `{ status: "Unlocked" }`.
+</Accordion>
+
+<Accordion title="GetDiagnostics">
+**Payload:** `{ location: string, retries?: number, retryInterval?: number, startTime?: string, stopTime?: string }`
+
+- Starts the diagnostics upload simulation: sets `isUploading = true`, sends `DiagnosticsStatusNotification("Uploading")`, then ticks down the `diagnosticUploadTime` counter once per second. When the timer reaches zero, sends `DiagnosticsStatusNotification` with the configured `diagnosticStatus` (`"Uploaded"` or `"UploadFailed"`).
+- Returns `{ fileName: "<diagnosticFileName>" }` where `diagnosticFileName` defaults to `"diagnostics.csv"`.
+</Accordion>
+
+<Accordion title="UpdateFirmware">
+**Payload:** `{ location: string, retrieveDate: string, retries?: number, retryInterval?: number }`
+
+Simulates a complete firmware update lifecycle by scheduling `FirmwareStatusNotification` calls at fixed intervals:
+
+| Delay | Status sent |
+|---|---|
+| 2 000 ms | `"Downloading"` |
+| 5 000 ms | `"Downloaded"` |
+| 8 000 ms | `"Installing"` |
+| 10 000 ms | `"Installed"` |
+
+Returns `{}` immediately.
+</Accordion>
+
+<Accordion title="ClearCache">
+**Payload:** `{}`
+
+Returns `{ status: "Accepted" }` immediately. No internal cache is cleared in the simulation (the local auth list is unaffected).
+</Accordion>
+
+<Accordion title="ChangeAvailability">
+**Payload:** `{ connectorId: number, type: "Inoperative" | "Operative" }`
+
+- Maps `"Inoperative"` → `"Unavailable"` and `"Operative"` → `"Available"`.
+- If `connectorId === 0`, applies the new status to **all** connectors (1 through `numberOfConnectors`) and sends a `StatusNotification` for each.
+- Otherwise applies the change only to the specified connector.
+- Returns `{ status: "Accepted" }`.
+</Accordion>
+
+<Accordion title="ReserveNow">
+**Payload:** `{ connectorId: number, expiryDate: string, idTag: string, parentIdTag?: string, reservationId: number }`
+
+- Returns `{ status: "Occupied" }` if the connector has an active transaction.
+- Returns `{ status: "Faulted" }` if connector status is `"Faulted"`.
+- Returns `{ status: "Unavailable" }` if connector status is `"Unavailable"`.
+- Otherwise sets connector status to `"Reserved"`, stores the reservation object (id, idTag, expiryDate, parentIdTag), and sends `StatusNotification("Reserved")`.
+- Schedules an **auto-expiry timer** for the `expiryDate`. When it fires, if the reservation ID still matches, the status reverts to `"Available"` and a `StatusNotification` is sent.
+- Returns `{ status: "Accepted" }`.
+</Accordion>
+
+<Accordion title="CancelReservation">
+**Payload:** `{ reservationId: number }`
+
+- Searches all connectors for one whose `reservation.reservationId` matches.
+- If found: clears the reservation timer, sets the connector back to `"Available"`, sends `StatusNotification`, returns `{ status: "Accepted" }`.
+- If not found: returns `{ status: "Rejected" }`.
+</Accordion>
+
+<Accordion title="SetChargingProfile">
+**Payload:** `{ connectorId: number, csChargingProfiles: ChargingProfile }`
+
+- If `connectorId === 0`, the profile is stored on connector 1.
+- Replaces any existing profile with the same `chargingProfileId`, then appends the new profile to the connector's `chargingProfiles` array.
+- Returns `{ status: "Accepted" }`.
+
+The `ChargingProfile` object includes: `chargingProfileId`, `stackLevel`, `chargingProfilePurpose` (`ChargePointMaxProfile` | `TxDefaultProfile` | `TxProfile`), `chargingProfileKind`, optional `validFrom`/`validTo`, and a `chargingSchedule` with `chargingRateUnit` (`"A"` or `"W"`) and an array of `chargingSchedulePeriod` entries.
+</Accordion>
+
+<Accordion title="ClearChargingProfile">
+**Payload:** `{ id?: number, connectorId?: number, chargingProfilePurpose?: string, stackLevel?: number }`
+
+- Iterates all connectors (filtered by `connectorId` if specified).
+- For each connector, removes profiles matching **any** of: `id` (by `chargingProfileId`), `chargingProfilePurpose`, or `stackLevel`.
+- Returns `{ status: "Accepted" }` if at least one profile was removed, `{ status: "Unknown" }` otherwise.
+</Accordion>
+
+<Accordion title="GetCompositeSchedule">
+**Payload:** `{ connectorId: number, duration: number, chargingRateUnit?: "A" | "W" }`
+
+- Returns `{ status: "Rejected" }` if the connector has no charging profiles.
+- Sorts profiles by `stackLevel` descending and returns the schedule from the highest-priority (top stack level) profile:
+
+```json
+{
+  "status": "Accepted",
+  "connectorId": 1,
+  "scheduleStart": "<ISO timestamp>",
+  "chargingSchedule": { "..." }
+}
+```
+</Accordion>
+
+<Accordion title="SendLocalList">
+**Payload:** `{ listVersion: number, localAuthorizationList?: LocalAuthEntry[], updateType: "Differential" | "Full" }`
+
+- **Full update:** replaces the entire local auth list and sets the version.
+- **Differential update:** merges new entries — matching by `idTag`, inserting new ones. Returns `{ status: "VersionMismatch" }` if `listVersion` ≤ current version.
+- Returns `{ status: "Accepted" }` on success.
+</Accordion>
+
+<Accordion title="GetLocalListVersion">
+**Payload:** `{}`
+
+Returns `{ listVersion: <number> }` with the current `localAuthListVersion` from runtime state (starts at `0`).
+</Accordion>
+
+<Accordion title="DataTransfer (CSMS → CP)">
+**Payload:** `{ vendorId: string, messageId?: string, data?: string }`
+
+Logs the message and returns `{ status: "Accepted" }`. No additional processing is performed on the payload.
+</Accordion>
+
+<Accordion title="ExtendedTriggerMessage">
+**Payload:** `{ requestedMessage: string, connectorId?: number }`
+
+Identical behaviour to `TriggerMessage` but also supports `"FirmwareStatusNotification"` and `"LogStatusNotification"` as requested messages. Returns `{ status: "Accepted" }` and dispatches the message after 200 ms.
+</Accordion>
+
+<Accordion title="GetLog">
+**Payload:** `{ logType: string, requestId: number, log: { remoteLocation: string } }`
+
+Starts the diagnostics upload simulation (same as `GetDiagnostics`) and returns:
+
+```json
+{
+  "status": "Accepted",
+  "filename": "<diagnosticFileName>"
+}
+```
+</Accordion>
+
+<Accordion title="SignedUpdateFirmware">
+**Payload:** `{ requestId: number, firmware: { location: string, retrieveDateTime: string, signingCertificate: string, signature: string } }`
+
+Sends `FirmwareStatusNotification` with the following schedule:
+
+| Delay | Status sent |
+|---|---|
+| Immediate | `"Downloading"` |
+| 3 000 ms | `"Downloaded"` |
+| 6 000 ms | `"Installing"` |
+| 9 000 ms | `"Installed"` |
+
+Returns `{ status: "Accepted" }`.
+</Accordion>
+
+<Accordion title="InstallCertificate">
+**Payload:** `{ certificateType: string, certificate: string }`
+
+Returns `{ status: "Accepted" }`. Certificate storage is simulated only.
+</Accordion>
+
+<Accordion title="DeleteCertificate">
+**Payload:** `{ certificateHashData: object }`
+
+Returns `{ status: "Accepted" }`.
+</Accordion>
+
+<Accordion title="GetInstalledCertificateIds">
+**Payload:** `{ certificateType: string[] }`
+
+Returns `{ status: "Accepted", certificateHashData: [] }`. No real certificates are stored.
+</Accordion>
+
+<Accordion title="CertificateSigned">
+**Payload:** `{ certificateChain: string, certificateType?: string }`
+
+Returns `{ status: "Accepted" }`.
+</Accordion>
+
+---
+
+<Note>
+  All handler responses are returned synchronously (or after a deliberate timeout for actions like `RemoteStartTransaction`). If `simulation.responseDelayMs` is set to a value greater than `0`, response delivery is artificially held for that duration before being sent — useful for testing CSMS timeout handling.
+</Note>

@@ -1,0 +1,76 @@
+---
+title: "OCPP WS Simulator: Visual Charge Point Emulator"
+sidebarTitle: "Introduction"
+description: "Learn what OCPP WS Simulator is, how it fits in the ocpp-ws-io ecosystem, and when to use it for CSMS development and testing."
+---
+
+Building and testing an OCPP-compliant Charging Station Management System (CSMS) has historically required physical hardware — or fragile, hard-to-inspect testing scripts. **OCPP WS Simulator** eliminates that bottleneck by providing a modern, browser-based charge point emulator that connects to any CSMS over a standard WebSocket, speaks all three major OCPP protocol versions, and gives you a rich visual interface for inspecting every message in real time.
+
+<Warning>
+  This project is currently under **active testing and development**. Features may be incomplete, APIs may be unstable, and breaking changes can occur without notice. It is **not recommended for production use** at this stage.
+</Warning>
+
+## What is OCPP WS Simulator?
+
+OCPP WS Simulator is an open-source web application that emulates one or more EV charge points entirely in the browser. You point it at your CSMS WebSocket endpoint, choose a Charge Point identity and protocol version, hit **Connect**, and the simulator immediately fires a `BootNotification`, starts a heartbeat timer, and sends `StatusNotification` for every connector — just like a real charger would.
+
+From there you can authorize tags, start and stop transactions, stream live meter readings, inject hardware faults, run automated scenario macros, and spawn an entire fleet of virtual chargers — all without touching physical hardware. Every OCPP message sent and received is captured in a searchable, expandable log panel with full JSON payload inspection.
+
+## The ocpp-ws-io Ecosystem
+
+OCPP WS Simulator is one component in the broader `ocpp-ws-io` ecosystem. Together these three projects cover every layer of OCPP development, from low-level RPC framing to high-level visual testing.
+
+| Project | Description | Status |
+|---|---|---|
+| [`ocpp-ws-io`](https://github.com/rohittiwari-dev/ocpp-ws-io) | Core OCPP WebSocket RPC client & server | ✅ Published |
+| [`ocpp-ws-cli`](https://www.npmjs.com/package/ocpp-ws-cli) | CLI for generation, simulation & testing | ✅ Published |
+| [`ocpp-ws-simulator`](https://github.com/rohittiwaridev/ocpp-ws-simulator) | Visual web UI emulator (this repo) | ✅ Active |
+
+The simulator is maintained as a **standalone repository** — separate from the `ocpp-ws-io` monorepo — for easy cloning, self-hosting, and independent distribution.
+
+## Supported OCPP Versions
+
+The simulator natively supports all three modern OCPP JSON (OCPP-J) protocol versions. You can switch between them per charger slot without restarting the application.
+
+- **OCPP 1.6J** — Full core profile including `StartTransaction`, `StopTransaction`, `MeterValues`, `RemoteStart/Stop`, `TriggerMessage`, `GetConfiguration`, `ChangeConfiguration`, smart charging profiles, reservations, local auth list management, and firmware/diagnostics flows.
+- **OCPP 2.0.1** — Full `TransactionEvent`-based flow, `GetVariables` / `SetVariables`, EVSE-level status, `DisplayMessage`, `CostUpdated`, and the complete device model.
+- **OCPP 2.1** — Same handler set as 2.0.1 with the 2.1 sub-protocol identifier, ready for 2.1-specific extensions as they are implemented.
+
+## Key Features
+
+<CardGroup cols={3}>
+  <Card title="Real-Time Message Log" icon="list">
+    Every Tx, Rx, System, and Error event is captured in a live log panel. Filter by direction or action, expand payloads in a built-in JSON viewer, and inspect raw OCPP frames as they travel over the wire.
+  </Card>
+  <Card title="Multi-Connector Transaction Control" icon="plug">
+    Each charger slot supports up to two connectors. Authorize RFID tags, start and stop transactions, simulate cable plug-in and lock events, and trigger remote start/stop commands — all from the UI.
+  </Card>
+  <Card title="Meter Value Simulation" icon="gauge">
+    Configure which measurands to stream (energy, power, voltage, current, SoC, temperature, frequency) and whether to use single-phase or three-phase readings. The simulator auto-increments meter values on a configurable sample interval during active transactions.
+  </Card>
+  <Card title="Fleet Spawn" icon="server">
+    Use the fleet spawn feature to create dozens of virtual charge points in one click, each with its own identity, connector state, and log stream. Ideal for load testing a CSMS under concurrent connections.
+  </Card>
+  <Card title="Scenario Macros" icon="play">
+    Define and run multi-step automation scripts — plug in, authorize, start transaction, send meter values, stop transaction, unplug — with configurable delays between each step. Scenarios run end-to-end and report pass/fail status in the log.
+  </Card>
+  <Card title="Fault Injection" icon="triangle-exclamation">
+    Trigger hardware faults on any connector with a specific OCPP error code. The simulator immediately stops any active transaction, transitions the connector to `Faulted`, and sends the appropriate `StatusNotification` to your CSMS.
+  </Card>
+</CardGroup>
+
+## Tech Stack
+
+The simulator is built entirely on standard, well-supported open-source technology with no proprietary dependencies.
+
+| Layer | Technology |
+|---|---|
+| Framework | [Next.js 16](https://nextjs.org) (App Router) |
+| Engine | [ocpp-ws-io](https://ocpp-ws-io.rohittiwari.me) |
+| Styling | Tailwind CSS v4 |
+| State | Zustand |
+| UI Primitives | shadcn/ui |
+
+## Next Steps
+
+Ready to try it out? Head to the [Quickstart](/quickstart) guide to have the simulator running against your CSMS in under two minutes.

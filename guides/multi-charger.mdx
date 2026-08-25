@@ -1,0 +1,136 @@
+---
+title: "Simulate Multiple Chargers and Fleet Testing"
+sidebarTitle: "Multi-Charger"
+description: "Add multiple simulated charge points as tabs, manage them independently, or spawn a whole fleet for load testing against your CSMS."
+---
+
+The OCPP WS Simulator isn't limited to a single charge point. Every tab you open is a fully independent simulated charger — its own WebSocket connection, OCPP message log, connector state, and active transaction. This makes it straightforward to reproduce multi-charger scenarios, test concurrent authorization, or hammer your CSMS with a fleet of 20+ chargers connecting simultaneously.
+
+---
+
+## Charger Tabs
+
+Each tab in the simulator corresponds to one `ChargerSlot`: an isolated unit containing a complete `EmulatorConfig`, a live `ChargerRuntimeState`, and its own OCPP service instance. Tabs never share state.
+
+The active tab is highlighted. All header controls (Connect/Disconnect, Boot, Heartbeat) always operate on the **currently active tab**.
+
+---
+
+## Tab Management
+
+### Adding a Charger
+
+Click the **+** button at the end of the tab bar to create a new charger slot. Each new slot gets:
+
+- A default config with `chargePointId` set to `CP-00N` (where N is the tab index).
+- A fresh runtime state — disconnected, zero meter, no logs.
+- Its own saved profiles list.
+
+### Duplicating a Charger
+
+Click **Duplicate** (or the copy icon) on an existing tab to clone its entire config into a new slot. The duplicate starts disconnected with a fresh runtime, but inherits all connection settings, boot notification fields, station config keys, and simulation parameters from the source. This is useful when you need ten slightly different chargers — configure one, duplicate it, then tweak individual fields.
+
+### Removing a Charger
+
+Click the **×** on a tab to close it. The simulator automatically disconnects the WebSocket before removing the slot. You cannot remove the last remaining tab.
+
+### Renaming a Charger
+
+Double-click the tab label to enter edit mode. Type a new name and press **Enter** or click away to confirm. The label is cosmetic and does not affect the `chargePointId` sent in OCPP messages.
+
+### Reordering Tabs
+
+Drag and drop tabs to rearrange them. The order change is persisted to `localStorage` on the next auto-save cycle.
+
+---
+
+## Independence Guarantee
+
+Each charger tab is fully isolated:
+
+| Resource | Per tab |
+|----------|---------|
+| WebSocket connection | ✅ own connection |
+| OCPP message log | ✅ own log (up to 500 entries) |
+| Connector state | ✅ own connector 1 and 2 |
+| Active transaction | ✅ own `transactionId` |
+| Station config keys | ✅ own `stationConfig` array |
+| Saved profiles | ✅ own `savedProfiles` list |
+| Heartbeat timer | ✅ own interval |
+| Meter timer | ✅ own per-connector timer |
+
+Switching tabs never interrupts a running session on another tab.
+
+---
+
+## Fleet Spawn
+
+For load testing, manually adding tens of chargers one at a time is impractical. The **Fleet Spawn** section (found at the bottom of Config panel → **Connect** tab) creates and connects any number of chargers with a single click.
+
+### Fleet Spawn Fields
+
+| Field | Description |
+|-------|-------------|
+| **Count** | Number of chargers to create (1–50). |
+| **Prefix** | Label prefix for the fleet. For example `CP-Fleet` creates tabs named `CP-Fleet-01`, `CP-Fleet-02`, … |
+| **Target CSMS** | WebSocket endpoint all fleet chargers will connect to. Defaults to `ws://localhost:9000`. |
+
+### Spawning the Fleet
+
+<Steps>
+  <Step title="Configure the fleet">
+    Set **Count**, **Prefix**, and **Target CSMS** in the Fleet Spawn section of the Connection tab.
+  </Step>
+  <Step title="Click Spawn & Connect">
+    The simulator:
+    1. Creates all charger slots with `chargePointId` equal to each tab label (e.g. `CP-Fleet-01`).
+    2. Immediately starts connecting them in sequence, with a **500 ms stagger** between each connection to avoid a thundering-herd burst of simultaneous WebSocket handshakes.
+  </Step>
+  <Step title="Watch connections appear">
+    Each new tab appears in the tab bar. As the stagger delay expires for each charger, its status moves from **connecting** → **connected** and a `BootNotification` is sent. You can watch individual logs by clicking on each tab.
+  </Step>
+</Steps>
+
+### Disconnecting the Fleet
+
+Click **Disconnect All** to close every WebSocket for chargers whose tab label starts with the current **Prefix** value. Chargers from other fleets (with a different prefix) are unaffected.
+
+<Note>
+  Fleet chargers are regular charger slots — after spawning, you can click any tab and interact with it individually (start a transaction, change config, view logs) just like a manually added charger.
+</Note>
+
+---
+
+## Load Testing Example
+
+To verify your CSMS can handle 20 simultaneous connections:
+
+```
+Count:       20
+Prefix:      LoadTest
+Target CSMS: ws://your-csms.example.com
+```
+
+Click **Spawn & Connect**. Twenty `BootNotification` messages arrive at the CSMS spread over ~10 seconds (20 × 500 ms stagger). Once all chargers show **connected**, you can start transactions manually on individual tabs or use the **Run on All** button in the Macro tab to fire a scenario on every connected charger simultaneously.
+
+---
+
+## Running Scenarios on All Chargers
+
+Open Config panel → **Macro** tab. Select a scenario from the dropdown (e.g. *Full Charge Cycle*) and click **Run on All**. The simulator iterates over every charger slot that is currently **connected** and runs the selected scenario concurrently on each one. This lets you push your CSMS with simultaneous authorize → start → meter → stop flows across the entire fleet.
+
+To stop a running scenario on all chargers at once, click **Stop All** in the Macro tab.
+
+<Note>
+  Each charger's config (including its `rfidTag`) is used when building the scenario steps, so token-based flows use the correct RFID for each individual charger.
+</Note>
+
+---
+
+## Persistence
+
+Each charger tab's **config and saved profiles** are written to `localStorage` automatically. When you reload the page, all tabs reopen with their last-saved configuration, ready to reconnect. Runtime state (logs, connector status, active transactions) is intentionally not persisted — each page load starts with a clean slate.
+
+<Tip>
+  If you regularly test against multiple environments, create a named profile on each tab before closing the browser. On next load, hit **Load** on the matching profile and you're reconnected in seconds.
+</Tip>

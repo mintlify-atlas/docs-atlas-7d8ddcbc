@@ -1,0 +1,121 @@
+---
+title: "Self-Host the OCPP WS Simulator"
+sidebarTitle: "Self-Hosting"
+description: "Deploy OCPP WS Simulator on your own infrastructure using Node.js. Configure environment variables, the optional auth gate, and production-ready settings."
+---
+
+OCPP WS Simulator is a standard Next.js application that you can deploy on any infrastructure that runs Node.js. This guide covers cloning the repository, configuring environment variables, enabling or disabling the built-in authentication gate, and building a production-ready deployment.
+
+## Clone and Install
+
+The simulator lives in its own standalone repository — no monorepo setup or workspace tooling is required. Clone it directly and install dependencies:
+
+```bash
+git clone https://github.com/rohittiwaridev/ocpp-ws-simulator.git
+cd ocpp-ws-simulator
+npm install
+```
+
+<Note>
+  The simulator requires **Node.js >= 18.0.0**. If you prefer bun, replace `npm install` with `bun install` — all scripts work with either package manager.
+</Note>
+
+## Environment Variables
+
+The simulator reads its runtime configuration from a `.env` file in the project root. Copy the provided example to get started:
+
+```bash
+cp .env.example .env
+```
+
+Then open `.env` and fill in your values. The full set of supported variables is:
+
+| Variable | Default | Description |
+|---|---|---|
+| `NEXT_PUBLIC_ALLOW_AUTH` | `"true"` | Controls whether the login screen is rendered in the browser. Set to `"false"` or remove the variable entirely to skip the client-side auth UI. |
+| `ALLOW_AUTH` | `"true"` | Enables the server-side authentication check. When `"true"`, the Next.js middleware validates the session before serving the application. Set to `"false"` to disable server-side auth enforcement. |
+| `MASTER_USERNAME` | — | The username accepted by the login form when `ALLOW_AUTH` is enabled. |
+| `MASTER_PASSWORD` | — | The password accepted by the login form when `ALLOW_AUTH` is enabled. |
+
+A minimal `.env` for local development with auth disabled looks like this:
+
+```env
+NEXT_PUBLIC_ALLOW_AUTH="false"
+ALLOW_AUTH="false"
+```
+
+A production `.env` with auth enabled looks like this:
+
+```env
+NEXT_PUBLIC_ALLOW_AUTH="true"
+ALLOW_AUTH="true"
+MASTER_USERNAME="your_username"
+MASTER_PASSWORD="your_secure_password"
+```
+
+<Warning>
+  Never commit your `.env` file to version control. The `.env.example` file is safe to commit — it contains only placeholder values and no real secrets.
+</Warning>
+
+## Running in Development
+
+Start the Next.js development server with hot reload:
+
+```bash
+npm run dev
+```
+
+The simulator will be available at [http://localhost:3000](http://localhost:3000). The dev server watches for file changes and reloads automatically, which is useful when modifying simulator configuration or UI components.
+
+## Building for Production
+
+Compile an optimized production build and then start the Node.js server:
+
+```bash
+npm run build
+npm start
+```
+
+`npm run build` runs `next build` and produces an optimized output in the `.next` directory. `npm start` runs `next start`, which serves the compiled application. The production server also listens on port 3000 by default; to use a different port, set the `PORT` environment variable:
+
+```bash
+PORT=8080 npm start
+```
+
+<Tip>
+  For long-running production deployments, consider running the server under a process manager such as [PM2](https://pm2.keymetrics.io/) or as a systemd service so that it restarts automatically on crashes or reboots.
+</Tip>
+
+## The Authentication Gate
+
+When `ALLOW_AUTH="true"` is set in `.env`, the simulator presents a login screen before the main application loads. Users must enter the credentials defined by `MASTER_USERNAME` and `MASTER_PASSWORD` to access the emulator.
+
+**To enable auth** (recommended for shared or cloud deployments):
+
+```env
+NEXT_PUBLIC_ALLOW_AUTH="true"
+ALLOW_AUTH="true"
+MASTER_USERNAME="your_username"
+MASTER_PASSWORD="your_secure_password"
+```
+
+**To disable auth** (recommended for local development on a private machine):
+
+```env
+NEXT_PUBLIC_ALLOW_AUTH="false"
+ALLOW_AUTH="false"
+```
+
+Alternatively, you can remove both `ALLOW_AUTH` variables from `.env` entirely — the auth gate defaults to enabled only when the variable is explicitly set to `"true"`.
+
+<Info>
+  The auth gate is a simple single-user credential check, suitable for protecting a team-shared staging instance. It is not a multi-user identity system. For more details on the auth gate implementation, see the [Auth Gate reference](/deployment/auth-gate).
+</Info>
+
+## Infrastructure Notes
+
+- The simulator is built on the **Next.js 16 App Router**. It requires a Node.js runtime — it cannot be deployed as a purely static site export.
+- All OCPP WebSocket connections are made from the **browser** (client side) using the `ocpp-ws-io` browser client. The Next.js server does not proxy or hold any WebSocket connections; it only serves the application shell.
+- Because connections originate from the user's browser, the CSMS endpoint must be reachable from the browser's network context — not just from the server. Keep this in mind when deploying behind firewalls or in containerized environments.
+
+For the full list of supported environment variables and their effects, see the [Environment Variables reference](/deployment/environment-variables).
